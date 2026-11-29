@@ -18,6 +18,7 @@ const catalog = {
         pricing: { prompt: "0.000001", completion: "0.000002" },
         context_length: 400000,
         architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+        supported_parameters: ["max_tokens", "temperature", "top_p", "tools"],
       },
       {
         id: "flux/schnell",
@@ -62,8 +63,31 @@ describe("getOpenRouterCatalog", () => {
       name: "GPT-5",
       description: "flagship",
       context_length: 400000,
-      capabilities: { inputModalities: ["text"], outputModalities: ["text"] },
+      capabilities: {
+        inputModalities: ["text"],
+        outputModalities: ["text"],
+        sampling: { temperature: true, topP: true },
+      },
     });
+  });
+
+  it("leaves sampling undefined when the catalog doesn't report supported parameters", async () => {
+    getMock.mockResolvedValueOnce({
+      data: {
+        data: [
+          {
+            id: "vendor/plain",
+            name: "Plain",
+            pricing: {},
+            context_length: 1000,
+            architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+          },
+        ],
+      },
+    });
+
+    const [model] = await getOpenRouterCatalog();
+    expect(model.capabilities?.sampling).toBeUndefined();
   });
 
   it("re-fetches after the TTL", async () => {

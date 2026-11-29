@@ -18,7 +18,26 @@ export interface LLMModel {
   capabilities?: {
     inputModalities: string[];
     outputModalities: string[];
+    // Whether the model honours temperature/top_p. Only OpenRouter's catalog
+    // reports this (supported_parameters); elsewhere it stays undefined and no
+    // badge is shown, so we never claim something the provider didn't tell us.
+    sampling?: SamplingSupport;
   };
+}
+
+export interface SamplingSupport {
+  temperature: boolean;
+  topP: boolean;
+}
+
+/**
+ * Turns a catalog's `supported_parameters` list into a sampling verdict.
+ * Undefined means "provider didn't say", which the pickers render as no badge.
+ */
+export function samplingSupport(supportedParameters: unknown): SamplingSupport | undefined {
+  if (!Array.isArray(supportedParameters)) return undefined;
+  const names = supportedParameters.map((param) => String(param).toLowerCase());
+  return { temperature: names.includes("temperature"), topP: names.includes("top_p") };
 }
 
 const WEBHOOK_DEFAULTS = [

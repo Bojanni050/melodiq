@@ -20,6 +20,42 @@ function modalityBadges(model: LLMModel): string[] {
   return [...modalities].map((m) => MODALITY_LABELS[m] || m);
 }
 
+// Sampling support: the Creativity (temperature) and Context (top_p) sliders in
+// Lyric Studio only do something on a model that accepts them. Reasoning models
+// ignore both without saying so, so the choice is labelled where it's made.
+// Undefined = the provider's catalog doesn't report it; no badge then.
+export function samplingBadge(model: LLMModel): { label: string; title: string; warn: boolean } | null {
+  const sampling = model.capabilities?.sampling;
+  if (!sampling) return null;
+  const { temperature, topP } = sampling;
+  if (temperature && topP) {
+    return {
+      label: "Temp + Top-P",
+      title: "Accepts temperature and top_p — the Creativity and Context sliders apply.",
+      warn: false,
+    };
+  }
+  if (!temperature && !topP) {
+    return {
+      label: "Fixed sampling",
+      title:
+        "Ignores temperature and top_p, as reasoning models do — the Creativity and Context sliders have no effect on this model.",
+      warn: true,
+    };
+  }
+  return temperature
+    ? {
+        label: "Temp only",
+        title: "Accepts temperature but not top_p — the Creativity slider works, the Context slider doesn't.",
+        warn: true,
+      }
+    : {
+        label: "Top-P only",
+        title: "Accepts top_p but not temperature — the Context slider works, the Creativity slider doesn't.",
+        warn: true,
+      };
+}
+
 function ModelRow({
   model,
   isSelected,
@@ -33,6 +69,7 @@ function ModelRow({
 }) {
   const description = truncateDescription(model.description, 2);
   const badges = modalityBadges(model);
+  const sampling = samplingBadge(model);
   return (
     <div className={`px-3 py-2 border-b border-line last:border-b-0 ${isSelected ? "bg-accent/10" : "hover:bg-white/5"}`}>
       <div className="flex items-center justify-between gap-2">
@@ -47,6 +84,19 @@ function ModelRow({
                 {badge}
               </span>
             ))}
+            {sampling && (
+              <span
+                title={sampling.title}
+                className={`shrink-0 cursor-help rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${
+                  sampling.warn
+                    ? "border-amber-400/40 bg-amber-400/10 text-amber-300"
+                    : "border-line bg-white/5 text-ink-dim"
+                }`}
+              >
+                {sampling.warn ? "⚠ " : ""}
+                {sampling.label}
+              </span>
+            )}
           </div>
           <p className="text-[11px] text-ink-dim font-mono truncate">{model.id}</p>
           <p className="text-[11px] text-ink-dim mt-0.5">

@@ -1,7 +1,20 @@
 "use client";
 
-import ModelSelector from "@/components/settings/ModelSelector";
+import ModelSelector, { samplingBadge } from "@/components/settings/ModelSelector";
 import type { LLMModel } from "@/lib/settings-utils";
+
+// Persistent note under the trigger: once a model is picked, the dropdown is
+// closed and the badge that explains the sliders is out of sight.
+function SamplingHint({ model }: { model: LLMModel | null }) {
+  const sampling = model ? samplingBadge(model) : null;
+  if (!sampling || sampling.label === "Temp + Top-P") return null;
+  return (
+    <p className={`mt-1 text-[11px] leading-snug ${sampling.warn ? "text-amber-300/80" : "text-ink-dim"}`}>
+      {sampling.warn ? "⚠ " : ""}
+      {sampling.title}
+    </p>
+  );
+}
 
 export default function OpenRouterModelDropdown({
   label,
@@ -67,6 +80,7 @@ export default function OpenRouterModelDropdown({
           />
         </div>
       )}
+      <SamplingHint model={selected} />
     </div>
   );
 }

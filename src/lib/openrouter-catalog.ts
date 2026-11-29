@@ -1,6 +1,7 @@
 import axios from "axios";
 
 import type { LLMModel } from "@/lib/settings-utils";
+import { samplingSupport } from "@/lib/settings-utils";
 
 /**
  * The OpenRouter catalogue, fetched once per hour per server process.
@@ -49,6 +50,7 @@ function mapCatalogEntry(m: any): LLMModel {
     capabilities: {
       inputModalities: m.architecture?.input_modalities || [],
       outputModalities: m.architecture?.output_modalities || [],
+      sampling: samplingSupport(m.supported_parameters),
     },
   };
 }
