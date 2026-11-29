@@ -14,7 +14,9 @@ export default function LyricsNotice({
   const t = useT();
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(onClose, 4000);
+    // An error carries the provider's reason and needs reading time; the 4s
+    // default is tuned for "copied" style confirmations.
+    const t = setTimeout(onClose, notice.type === "error" ? 9000 : 4000);
     return () => clearTimeout(t);
   }, [notice, onClose]);
 

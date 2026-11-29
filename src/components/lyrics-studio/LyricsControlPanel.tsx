@@ -317,7 +317,7 @@ export default function LyricsControlPanel({
                 {displayedMoods.map((tag) => {
                   const tagsArray = mood.split(",").map(t => t.trim().toLowerCase());
                   const isActive = tagsArray.includes(tag.toLowerCase());
-                  return (
+                                                                                                                                                                                                                                                                                                                                                                                                                                       return (
                     <button
                       key={tag}
                       type="button"

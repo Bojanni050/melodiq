@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { callLLM } from "@/lib/providers/llm";
 import { requireAuth } from "@/lib/require-auth";
 import { buildAvoidWordsInstruction } from "@/lib/lyrics-avoid-words";
+import { lyricIqErrorMessage } from "@/lib/lyric-iq-error";
 
 type BlockType =
   | "intro"
@@ -206,7 +207,10 @@ Simply make it feel like it was written by a better songwriter.`;
 
     return NextResponse.json({ result: cleaned });
   } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: "AI provider failed" }, { status: 500 });
+    // Keep the provider's own explanation (provider, model, HTTP status) so the
+    // toast and /logs show what actually went wrong instead of a dead end.
+    const message = lyricIqErrorMessage(error);
+    console.error("[lyric-iq]", message, error);
+    return NextResponse.json({ error: message, code: "lyriciq_failed" }, { status: 502 });
   }
 }

@@ -395,14 +395,20 @@ export default function LyricsStudioPage() {
           llmModel: llmModel.trim() || undefined,
         }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "LyricIQ failed");
-      if (typeof data.result === "string" && data.result.trim()) {
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || "LyricIQ failed");
+      if (typeof data?.result === "string" && data.result.trim()) {
         updateBlock(block.id, { content: data.result });
       }
     } catch (error) {
       console.error(error);
-      setNotice({ type: "error", message: t("lyricsStudio.noticeLyricIQFailed") });
+      // The route sends a "LyricIQ: <provider error>" message; surface it rather
+      // than hiding a misconfigured provider behind a generic retry hint.
+      const detail = error instanceof Error ? error.message.trim() : "";
+      setNotice({
+        type: "error",
+        message: detail && detail !== "LyricIQ failed" ? detail : t("lyricsStudio.noticeLyricIQFailed"),
+      });
     } finally {
       setImprovingBlockId(null);
     }

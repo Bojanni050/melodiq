@@ -1,4 +1,4 @@
-"use client";
+                                                                                                                                                                                                                                                                                                                                                                                                                  "use client";
 
 import { useT } from "@/hooks/useT";
 import type { LyricBlock } from "@/lib/lyrics-utils";
