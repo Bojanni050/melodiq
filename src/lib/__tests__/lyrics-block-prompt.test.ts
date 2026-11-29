@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildBlockPrompts, type BlockPromptParams } from "../lyrics-block-prompt";
+import { blockRequestPrompt, buildBlockPrompts, type BlockPromptParams } from "../lyrics-block-prompt";
 
 // The point of these tests is the cache layout: only the *per-section* part may
 // vary inside a song, everything else has to be byte-identical or a provider's
@@ -154,5 +154,33 @@ describe("buildBlockPrompts", () => {
     // Persona is a song-level property: the prefix stays identical per section.
     expect(chorus.cacheablePrefix).toBe(verse.cacheablePrefix);
     expect(without.cacheablePrefix).not.toContain("WRITING PERSONA");
+  });
+
+  it("sends the song-level prefix even when the request is not cacheable", () => {
+    const prompts = buildBlockPrompts({
+      ...base,
+      existingBlocks: [{ type: "verse", label: "Verse 1", content: "regel een" }],
+    });
+
+    // One-off section: the prefix travels inline instead of being dropped.
+    const single = blockRequestPrompt(prompts, false);
+    expect(single.startsWith(prompts.cacheablePrefix)).toBe(true);
+    expect(single).toContain("Topic: a long drive home");
+    expect(single).toContain("Language: Dutch");
+    expect(single).toContain("[Verse 1]\nregel een");
+    expect(single).toContain("Now write only the lyrics for: Verse 1 (verse)");
+
+    // Whole-song run: same text, only delivered as its own content block.
+    const cached = blockRequestPrompt(prompts, true);
+    expect(cached).toBe(prompts.userPrompt);
+    expect(cached).not.toContain("Language: Dutch");
+  });
+
+  it("restates the language at the end of every section ask", () => {
+    const prompts = buildBlockPrompts({ ...base, language: "Dutch" });
+
+    expect(prompts.userPrompt.trimEnd().endsWith("in Dutch — do not translate it into another language.")).toBe(true);
+    // The restatement is per-section, so it can't disturb the shared prefix.
+    expect(prompts.cacheablePrefix).not.toContain("do not translate it into another language");
   });
 });

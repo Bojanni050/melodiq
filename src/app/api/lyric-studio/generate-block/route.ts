@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { callLLM } from "@/lib/providers/llm";
 import { requireAuth } from "@/lib/require-auth";
 import {
+  blockRequestPrompt,
   buildBlockPrompts,
   buildVocalDirectionTag,
   isBlockType,
@@ -143,7 +144,7 @@ export async function POST(request: NextRequest) {
 
   // Prompt layout lives in src/lib/lyrics-block-prompt.ts: static system prompt,
   // then a per-song cacheable prefix, then this section's own instructions.
-  const { systemPrompt, cacheablePrefix, userPrompt } = buildBlockPrompts({
+  const prompts = buildBlockPrompts({
     blockType,
     blockLabel,
     topic: topic.trim(),
@@ -160,6 +161,11 @@ export async function POST(request: NextRequest) {
     lineCount: lineCountValue,
     persona: persona ?? undefined,
   });
+  const { systemPrompt, cacheablePrefix } = prompts;
+  // `cachePrefix` only turns provider-side caching on; the song-level part is
+  // always sent, otherwise a single regenerated section loses topic, mood,
+  // language, style and the sections already written.
+  const userPrompt = blockRequestPrompt(prompts, cachePrefix);
 
   try {
     const rawResult = await callLLM(userPrompt, systemPrompt, {

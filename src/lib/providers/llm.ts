@@ -451,7 +451,9 @@ export async function callLLM(
   const requestLog = JSON.stringify({
     model: resolved.model,
     system: systemPrompt,
-    user: prompt,
+    user: normalizedOptions.cacheablePrefix
+      ? `${normalizedOptions.cacheablePrefix}\n\n${prompt}`
+      : prompt,
   });
   const startedAt = Date.now();
 

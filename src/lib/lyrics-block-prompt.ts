@@ -252,9 +252,26 @@ Return only the raw lyric text, nothing else`;
     `Now write only the lyrics for: ${params.blockLabel} (${params.blockType})`,
     lineCountInstruction,
     chorusInstruction ? `Chorus instruction: ${chorusInstruction}` : "",
+    // Repeated at the end of the request on purpose: the language is already in
+    // the song-level prefix, but that sits far from the ask (and may be split
+    // into its own content block), and models drift back to English when the
+    // last thing they read is an English instruction.
+    `Write every lyric line of this section in ${params.language} — do not translate it into another language.`,
   ]
     .filter(Boolean)
     .join("\n");
 
   return { systemPrompt, cacheablePrefix, userPrompt };
+}
+
+/**
+ * The user content as it is actually sent for one section.
+ *
+ * `cacheSongPrefix` only decides whether the song-level part travels as its own
+ * content block (so a provider can cache it across sections); it is never
+ * dropped, because that prefix is the only place topic, mood, language, style,
+ * sliders and the sections written so far reach the model.
+ */
+export function blockRequestPrompt(prompts: BlockPrompts, cacheSongPrefix: boolean): string {
+  return cacheSongPrefix ? prompts.userPrompt : `${prompts.cacheablePrefix}\n\n${prompts.userPrompt}`;
 }
