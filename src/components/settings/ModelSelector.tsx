@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPrice, pickRecommendedModels, truncateDescription, LLMModel } from "@/lib/settings-utils";
+import { formatPrice, pickRecommendedModels, truncateDescription, LLMModel, SamplingSupport } from "@/lib/settings-utils";
 
 const MODALITY_LABELS: Record<string, string> = {
   image: "Vision",
@@ -27,6 +27,18 @@ function modalityBadges(model: LLMModel): string[] {
 export function samplingBadge(model: LLMModel): { label: string; title: string; warn: boolean } | null {
   const sampling = model.capabilities?.sampling;
   if (!sampling) return null;
+  const measured = model.capabilities?.samplingSource === "measured";
+  const base = samplingLabel(sampling);
+  if (!base) return null;
+  if (!measured) return base;
+  return {
+    label: `${base.label} (measured)`,
+    title: `Measured from a rejected request — ${base.title}`,
+    warn: base.warn,
+  };
+}
+
+function samplingLabel(sampling: SamplingSupport): { label: string; title: string; warn: boolean } {
   const { temperature, topP } = sampling;
   if (temperature && topP) {
     return {

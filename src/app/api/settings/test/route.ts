@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import axios from "axios";
 import { requireAuth } from "@/lib/require-auth";
+import { withMeasuredSampling } from "@/lib/sampling-capability-store";
 import { getOpenRouterCatalog } from "@/lib/openrouter-catalog";
 import { orderWaveSpeedCandidates, rememberWaveSpeedUrl } from "@/lib/wave-speed";
 
@@ -317,7 +318,11 @@ export async function POST(request: Request) {
 
   if (provider === "hopscotch") {
     const result = await testHopscotchApiKey(apiKey);
-    return NextResponse.json({ success: result.ok, message: result.info, models: result.models || [] });
+    return NextResponse.json({
+      success: result.ok,
+      message: result.info,
+      models: await withMeasuredSampling(result.models || [], "hopscotch"),
+    });
   }
 
   const endpoint = TEST_ENDPOINTS[provider];
@@ -375,7 +380,11 @@ export async function POST(request: Request) {
       info = "Connected — ElevenLabs API is active";
     }
 
-    return NextResponse.json({ success: true, message: info, models });
+    return NextResponse.json({
+      success: true,
+      message: info,
+      models: await withMeasuredSampling(models, provider === "openrouter" ? "openrouter" : String(provider)),
+    });
   } catch (error: any) {
     const status = error.response?.status;
     const message = error.response?.data?.error?.message || error.response?.data?.message || error.message;

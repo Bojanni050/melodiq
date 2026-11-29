@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import axios from "axios";
 import { requireAuth } from "@/lib/require-auth";
+import { withMeasuredSampling } from "@/lib/sampling-capability-store";
 
 // Eden AI's model catalog is public (no API key required), unlike the
 // per-provider connection test in /api/settings/test — this is just a
@@ -31,7 +32,7 @@ export async function GET() {
       },
     }));
 
-    return NextResponse.json({ models });
+    return NextResponse.json({ models: await withMeasuredSampling(models, "edenai") });
   } catch (error: any) {
     console.error("[edenai-models] failed:", error?.message ?? error);
     return NextResponse.json({ error: "Failed to fetch Eden AI models" }, { status: 502 });

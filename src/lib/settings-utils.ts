@@ -18,10 +18,13 @@ export interface LLMModel {
   capabilities?: {
     inputModalities: string[];
     outputModalities: string[];
-    // Whether the model honours temperature/top_p. Only OpenRouter's catalog
-    // reports this (supported_parameters); elsewhere it stays undefined and no
-    // badge is shown, so we never claim something the provider didn't tell us.
+    // Whether the model honours temperature/top_p. OpenRouter's catalog reports
+    // it (supported_parameters); elsewhere it stays undefined until a request is
+    // rejected, at which point lib/sampling-capabilities records it. Undefined
+    // means "we don't know", so the pickers show no badge instead of guessing.
     sampling?: SamplingSupport;
+    /** Where `sampling` came from: the catalog, or a real rejected request. */
+    samplingSource?: "catalog" | "measured";
   };
 }
 

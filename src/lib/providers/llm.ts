@@ -4,6 +4,7 @@ import { buildAvoidWordsInstruction } from "@/lib/lyrics-avoid-words";
 import { logToFile } from "@/lib/file-logger";
 import { logLlmCall } from "@/lib/logger";
 import { parseLlmUsage, formatLlmUsage, type LlmUsage } from "@/lib/llm-usage";
+import { recordRejectedSampling } from "@/lib/sampling-capability-store";
 
 export type { LlmUsage };
 
@@ -426,6 +427,13 @@ async function postChatCompletion(
         currentBody = nextBody;
         console.warn(
           `[llm] ${resolved.label} (${resolved.model}) rejected ${samplingDrop.join("/")} — retrying without it`
+        );
+        // Remember the verdict so the AI Routing pickers can label this model
+        // instead of letting the next user find out after a failed generation.
+        void recordRejectedSampling(
+          resolved.provider,
+          resolved.model,
+          samplingDrop.map((field) => (field === "temperature" ? "temperature" : "topP"))
         );
         continue;
       }
