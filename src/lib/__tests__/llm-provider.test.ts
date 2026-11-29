@@ -202,6 +202,79 @@ describe("callLLM request options", () => {
     expect(postMock).toHaveBeenCalledTimes(1);
   });
 
+  it("drops temperature and retries when the model does not sample", async () => {
+    postMock
+      .mockRejectedValueOnce({
+        response: {
+          status: 400,
+          data: {
+            error: {
+              message:
+                "Unsupported value: 'temperature' does not support 0.71 with this model. Only the default (1) value is supported.",
+            },
+          },
+        },
+      })
+      .mockResolvedValueOnce(okResponse({}));
+
+    await expect(
+      callLLM("prompt", "system", { purpose: "lyriciq", temperature: 0.71, topP: 0.5 })
+    ).resolves.toBe("hi");
+
+    expect(postMock).toHaveBeenCalledTimes(2);
+    expect(postMock.mock.calls[0][1].temperature).toBe(0.71);
+    expect("temperature" in postMock.mock.calls[1][1]).toBe(false);
+    // Only the field the provider named is removed; top_p stays.
+    expect(postMock.mock.calls[1][1].top_p).toBe(0.5);
+  });
+
+  it("drops top_p when only top_p is rejected", async () => {
+    postMock
+      .mockRejectedValueOnce({
+        response: { status: 422, data: { error: { message: "top_p is not supported with this model" } } },
+      })
+      .mockResolvedValueOnce(okResponse({}));
+
+    await callLLM("prompt", "system", { purpose: "lyriciq", temperature: 0.6, topP: 0.5 });
+
+    expect(postMock).toHaveBeenCalledTimes(2);
+    expect(postMock.mock.calls[1][1].temperature).toBe(0.6);
+    expect("top_p" in postMock.mock.calls[1][1]).toBe(false);
+  });
+
+  it("drops both fields when the model rejects them one at a time", async () => {
+    postMock
+      .mockRejectedValueOnce({
+        response: { status: 400, data: { error: { message: "temperature is not supported" } } },
+      })
+      .mockRejectedValueOnce({
+        response: { status: 400, data: { error: { message: "top_p is not supported" } } },
+      })
+      .mockResolvedValueOnce(okResponse({}));
+
+    await expect(
+      callLLM("prompt", "system", { purpose: "lyriciq", temperature: 0.7, topP: 0.5 })
+    ).resolves.toBe("hi");
+
+    expect(postMock).toHaveBeenCalledTimes(3);
+    const finalBody = postMock.mock.calls[2][1];
+    expect("temperature" in finalBody).toBe(false);
+    expect("top_p" in finalBody).toBe(false);
+    // Sanity: the request itself (model/messages) survives the corrections.
+    expect(finalBody.model).toBe("google/gemini-2.5-flash");
+  });
+
+  it("gives up when the rejection names neither sampling field", async () => {
+    postMock.mockRejectedValue({
+      response: { status: 400, data: { error: { message: "unsupported parameter: foo" } } },
+    });
+
+    await expect(
+      callLLM("prompt", "system", { purpose: "lyriciq", temperature: 0.7 })
+    ).rejects.toThrow("HTTP 400");
+    expect(postMock).toHaveBeenCalledTimes(1);
+  });
+
   it("maps a non-JSON body to the overload hint", async () => {
     postMock.mockRejectedValue({ response: { status: 502, data: "<html>bad gateway</html>" } });
     await expect(callLLM("prompt", "system", { purpose: "lyrics" })).rejects.toThrow(

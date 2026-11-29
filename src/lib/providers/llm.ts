@@ -298,6 +298,34 @@ function isJsonModeRejection(error: any): boolean {
   return /response_format|response format|json_object|json mode/i.test(payload);
 }
 
+type SamplingField = "temperature" | "top_p";
+
+/**
+ * Models that don't sample — OpenAI's reasoning line (o1/o3/o4, gpt-5), and any
+ * router that forwards their constraint — reject `temperature` and/or `top_p`
+ * instead of ignoring them:
+ *
+ *   "Unsupported value: 'temperature' does not support 0.71 with this model.
+ *    Only the default (1) value is supported."
+ *
+ * The rejection names the offending field, so a block can still be written if
+ * that one field is dropped. Returns only the fields that are still in the body
+ * and worth removing; null when this isn't a sampling-parameter rejection.
+ */
+function samplingFieldsToDrop(error: any, body: Record<string, unknown>): SamplingField[] | null {
+  const status = error?.response?.status;
+  if (status !== 400 && status !== 422) return null;
+  const payload = `${JSON.stringify(error?.response?.data ?? "")} ${error?.message ?? ""}`;
+  if (!/unsupported|not supported|does not support|only the default|out of range|invalid/i.test(payload)) {
+    return null;
+  }
+
+  const drop: SamplingField[] = [];
+  if ("temperature" in body && /\btemperature\b/i.test(payload)) drop.push("temperature");
+  if ("top_p" in body && /top[_\s-]?p\b/i.test(payload)) drop.push("top_p");
+  return drop.length > 0 ? drop : null;
+}
+
 // Transient failures worth one retry: rate limits, gateway hiccups and dropped
 // connections. A rejected request in this class wasn't billed, so the retry is
 // free; 4xx (bad key, bad model, bad body) never is, so it fails immediately.
@@ -338,14 +366,19 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * POSTs one chat completion with two safety nets:
+ * POSTs one chat completion with three safety nets:
  *
  * - transient failures (rate limit, 5xx, connection) get one retry after a
  *   backoff, which is free because a rejected request isn't billed;
  * - if an OpenAI-compatible router rejects `response_format: json_object`, the
  *   field is dropped and the request is redone once — the prompt already asks
- *   for strict JSON, so the hint is optional. That correction doesn't consume
- *   the retry budget.
+ *   for strict JSON, so the hint is optional;
+ * - if the model doesn't accept `temperature`/`top_p` (reasoning models such as
+ *   gpt-5 and the o-series only take the default), the named field(s) are
+ *   dropped and the request is redone — otherwise every single block fails on
+ *   a setting the model simply ignores.
+ *
+ * Neither correction consumes the retry budget.
  */
 async function postChatCompletion(
   resolved: ResolvedChatProvider,
@@ -354,11 +387,14 @@ async function postChatCompletion(
 ) {
   let currentBody = body;
   let jsonFallbackUsed = !allowJsonFallback;
+  // At most one correction per field, so a provider that keeps complaining
+  // about both ends after the two fields are gone instead of looping.
+  const droppedSamplingFields = new Set<SamplingField>();
   let attempt = 0;
   let lastError: any;
 
-  // Bounded: each pass either returns, spends one attempt, or flips
-  // jsonFallbackUsed exactly once.
+  // Bounded: each pass either returns, spends one attempt, or drops a field that
+  // is still in the body (each field can only be dropped once).
   for (;;) {
     try {
       return await axios.post(resolved.url, currentBody, {
@@ -374,6 +410,22 @@ async function postChatCompletion(
         currentBody = fallbackBody;
         console.warn(
           `[llm] ${resolved.label} (${resolved.model}) rejected response_format — retrying without JSON mode`
+        );
+        continue;
+      }
+
+      const samplingDrop = samplingFieldsToDrop(error, currentBody)?.filter(
+        (field) => !droppedSamplingFields.has(field)
+      );
+      if (samplingDrop && samplingDrop.length > 0) {
+        const nextBody = { ...currentBody };
+        for (const field of samplingDrop) {
+          delete nextBody[field];
+          droppedSamplingFields.add(field);
+        }
+        currentBody = nextBody;
+        console.warn(
+          `[llm] ${resolved.label} (${resolved.model}) rejected ${samplingDrop.join("/")} — retrying without it`
         );
         continue;
       }
