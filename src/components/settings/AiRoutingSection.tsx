@@ -117,6 +117,11 @@ export default function AiRoutingSection({
   onToggleTimecodedDropdown,
   isAdmin,
   onReadMore,
+  saveCount = 0,
+  saving = false,
+  saveError = null,
+  savedFlash = false,
+  onSave,
   tclEditorBehavior,
   onTclEditorBehaviorChange,
   onGetModels,
@@ -174,6 +179,12 @@ export default function AiRoutingSection({
   onToggleTimecodedDropdown?: () => void;
   isAdmin?: boolean;
   onReadMore: (model: LLMModel) => void;
+  /** Unsaved AI-routing changes (providers, models, API keys). */
+  saveCount?: number;
+  saving?: boolean;
+  saveError?: string | null;
+  savedFlash?: boolean;
+  onSave?: () => void;
   tclEditorBehavior: TclEditorBehavior;
   onTclEditorBehaviorChange: (value: TclEditorBehavior) => void;
   onGetModels?: () => void;
@@ -200,9 +211,28 @@ export default function AiRoutingSection({
   return (
     <div className="space-y-4">
       <section className="section-card">
-        <div className="mb-3">
-          <h2 className="text-sm font-semibold">Routing</h2>
-          <p className="text-sm text-ink-dim">Choose which provider handles prompt generation and lyric generation.</p>
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">Routing</h2>
+            <p className="text-sm text-ink-dim">Choose which provider handles prompt generation and lyric generation.</p>
+          </div>
+          {onSave && (
+            <div className="flex items-center gap-2">
+              {saveError ? (
+                <span className="text-xs text-red-400">{saveError}</span>
+              ) : saveCount === 0 && savedFlash ? (
+                <span className="text-xs text-emerald-400">Saved</span>
+              ) : null}
+              <button
+                type="button"
+                onClick={onSave}
+                disabled={saving || saveCount === 0}
+                className="btn-primary text-sm px-3 py-1.5 disabled:opacity-50"
+              >
+                {saving ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          )}
         </div>
         <div className="space-y-3">
           <div>

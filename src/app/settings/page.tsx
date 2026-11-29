@@ -113,6 +113,33 @@ function providerModelKey(provider: string | undefined, suffix: string): string 
   return `${prefix}_${suffix}`;
 }
 
+/**
+ * The model id that is really in effect for a purpose: the key of the provider
+ * the purpose is routed to, falling back to that provider's default model.
+ * Reading the provider's own key (instead of whatever key was set last) is what
+ * keeps the pickers showing the model that is actually stored.
+ */
+function routedModelId(settings: Record<string, string>, providerKey: string, suffix: string): string {
+  const provider = settings[providerKey] || "openrouter";
+  const prefix = PROVIDER_KEY_PREFIX[provider] || "OPENROUTER";
+  return settings[`${prefix}_${suffix}`] || settings[`${prefix}_MODEL`] || "";
+}
+
+// Everything the AI Routing tab can change. Its in-card Save button saves only
+// these keys, so a half-filled key on another tab is never pushed with it.
+const AI_ROUTING_KEY_SET = new Set<string>([
+  ...PROVIDERS.filter((p) => ["openrouter", "openai", "edenai", "deepinfra", "hopscotch"].includes(p.id)).flatMap(
+    (p) => p.fields.map((f) => f.key)
+  ),
+  "OPENROUTER_IMAGE_MODEL", // not a field in PROVIDERS, but settable from AI Routing
+  "PROMPT_LLM_PROVIDER",
+  "IMAGE_LLM_PROVIDER",
+  "LYRICS_LLM_PROVIDER",
+  "TRACKDNA_LLM_PROVIDER",
+  "ADVANCED_LLM_PROVIDER",
+  "LYRICIQ_LLM_PROVIDER",
+]);
+
 export default function SettingsPage() {
   const sidebarCollapsed = useSidebarStore((s) => s.collapsed);
   const isQHD = useSidebarStore((s) => s.isQHD);
@@ -120,6 +147,7 @@ export default function SettingsPage() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [savedValues, setSavedValues] = useState<Record<string, string>>({});
   const [savingAll, setSavingAll] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>("providers");
   const user = useUserStore((s) => s.user);
@@ -194,38 +222,47 @@ export default function SettingsPage() {
         const withWebhookDefaults = applyWebhookDefaults(settings);
         setValues(withWebhookDefaults);
         setSavedValues(withWebhookDefaults);
-        if (settings.OPENROUTER_PROMPT_MODEL) setSelectedPromptModel(createModelPlaceholder(settings.OPENROUTER_PROMPT_MODEL));
-        if (settings.OPENROUTER_LYRICS_MODEL) setSelectedLyricsModel(createModelPlaceholder(settings.OPENROUTER_LYRICS_MODEL));
-        if (settings.OPENROUTER_IMAGE_MODEL) setSelectedImageModel(createModelPlaceholder(settings.OPENROUTER_IMAGE_MODEL));
-        if (settings.OPENROUTER_TRACKDNA_MODEL) setSelectedTrackDnaModel(createModelPlaceholder(settings.OPENROUTER_TRACKDNA_MODEL));
-        if (settings.OPENROUTER_ADVANCED_DNA_MODEL) setSelectedAdvancedDnaModel(createModelPlaceholder(settings.OPENROUTER_ADVANCED_DNA_MODEL));
-        if (settings.OPENROUTER_LYRICIQ_MODEL) setSelectedLyricIqModel(createModelPlaceholder(settings.OPENROUTER_LYRICIQ_MODEL));
-        if (settings.OPENROUTER_TIMECODED_MODEL) setSelectedTimecodedModel(createModelPlaceholder(settings.OPENROUTER_TIMECODED_MODEL));
-        if (settings.EDENAI_PROMPT_MODEL) setSelectedPromptModel(createModelPlaceholder(settings.EDENAI_PROMPT_MODEL));
-        if (settings.EDENAI_LYRICS_MODEL) setSelectedLyricsModel(createModelPlaceholder(settings.EDENAI_LYRICS_MODEL));
-        if (settings.EDENAI_IMAGE_MODEL) setSelectedImageModel(createModelPlaceholder(settings.EDENAI_IMAGE_MODEL));
-        if (settings.EDENAI_TRACKDNA_MODEL) setSelectedTrackDnaModel(createModelPlaceholder(settings.EDENAI_TRACKDNA_MODEL));
-        if (settings.EDENAI_ADVANCED_DNA_MODEL) setSelectedAdvancedDnaModel(createModelPlaceholder(settings.EDENAI_ADVANCED_DNA_MODEL));
-        if (settings.EDENAI_LYRICIQ_MODEL) setSelectedLyricIqModel(createModelPlaceholder(settings.EDENAI_LYRICIQ_MODEL));
-        if (settings.EDENAI_TIMECODED_MODEL) setSelectedTimecodedModel(createModelPlaceholder(settings.EDENAI_TIMECODED_MODEL));
-        if (settings.DEEPINFRA_PROMPT_MODEL) setSelectedPromptModel(createModelPlaceholder(settings.DEEPINFRA_PROMPT_MODEL));
-        if (settings.DEEPINFRA_LYRICS_MODEL) setSelectedLyricsModel(createModelPlaceholder(settings.DEEPINFRA_LYRICS_MODEL));
-        if (settings.DEEPINFRA_IMAGE_MODEL) setSelectedImageModel(createModelPlaceholder(settings.DEEPINFRA_IMAGE_MODEL));
-        if (settings.DEEPINFRA_TRACKDNA_MODEL) setSelectedTrackDnaModel(createModelPlaceholder(settings.DEEPINFRA_TRACKDNA_MODEL));
-        if (settings.DEEPINFRA_ADVANCED_DNA_MODEL) setSelectedAdvancedDnaModel(createModelPlaceholder(settings.DEEPINFRA_ADVANCED_DNA_MODEL));
-        if (settings.DEEPINFRA_LYRICIQ_MODEL) setSelectedLyricIqModel(createModelPlaceholder(settings.DEEPINFRA_LYRICIQ_MODEL));
-        if (settings.DEEPINFRA_TIMECODED_MODEL) setSelectedTimecodedModel(createModelPlaceholder(settings.DEEPINFRA_TIMECODED_MODEL));
-        if (settings.HOPSCOTCH_PROMPT_MODEL) setSelectedPromptModel(createModelPlaceholder(settings.HOPSCOTCH_PROMPT_MODEL));
-        if (settings.HOPSCOTCH_LYRICS_MODEL) setSelectedLyricsModel(createModelPlaceholder(settings.HOPSCOTCH_LYRICS_MODEL));
-        if (settings.HOPSCOTCH_IMAGE_MODEL) setSelectedImageModel(createModelPlaceholder(settings.HOPSCOTCH_IMAGE_MODEL));
-        if (settings.HOPSCOTCH_TRACKDNA_MODEL) setSelectedTrackDnaModel(createModelPlaceholder(settings.HOPSCOTCH_TRACKDNA_MODEL));
-        if (settings.HOPSCOTCH_ADVANCED_DNA_MODEL) setSelectedAdvancedDnaModel(createModelPlaceholder(settings.HOPSCOTCH_ADVANCED_DNA_MODEL));
-        if (settings.HOPSCOTCH_LYRICIQ_MODEL) setSelectedLyricIqModel(createModelPlaceholder(settings.HOPSCOTCH_LYRICIQ_MODEL));
-        if (settings.HOPSCOTCH_TIMECODED_MODEL) setSelectedTimecodedModel(createModelPlaceholder(settings.HOPSCOTCH_TIMECODED_MODEL));
+        // Each picker shows the model stored on the provider that purpose is
+        // routed to. The old version applied every provider in turn, so the
+        // last provider with any saved value decided what you saw — a model
+        // you never picked for that route.
+        syncSelectedModels(withWebhookDefaults);
       }
     }
     loadSettings();
   }, []);
+
+  // Resolves all seven model pickers from the routed provider's own setting, so
+  // a picker never shows a model that belongs to a provider you aren't using.
+  function syncSelectedModels(source: Record<string, string>) {
+    const set = (id: string, setter: (model: LLMModel | null) => void) => {
+      setter(id ? createModelPlaceholder(id) : null);
+    };
+    set(routedModelId(source, "PROMPT_LLM_PROVIDER", "PROMPT_MODEL"), setSelectedPromptModel);
+    set(routedModelId(source, "LYRICS_LLM_PROVIDER", "LYRICS_MODEL"), setSelectedLyricsModel);
+    set(routedModelId(source, "IMAGE_LLM_PROVIDER", "IMAGE_MODEL"), setSelectedImageModel);
+    set(routedModelId(source, "TRACKDNA_LLM_PROVIDER", "TRACKDNA_MODEL"), setSelectedTrackDnaModel);
+    set(routedModelId(source, "ADVANCED_LLM_PROVIDER", "ADVANCED_DNA_MODEL"), setSelectedAdvancedDnaModel);
+    set(routedModelId(source, "LYRICIQ_LLM_PROVIDER", "LYRICIQ_MODEL"), setSelectedLyricIqModel);
+    // Timecoded has no provider setting of its own; it follows the Lyrics route.
+    set(routedModelId(source, "LYRICS_LLM_PROVIDER", "TIMECODED_MODEL"), setSelectedTimecodedModel);
+  }
+
+  // Switching a purpose to another provider must switch its picker to that
+  // provider's stored model. Without this the field kept showing the previous
+  // provider's model while writing a new setting key.
+  useEffect(() => {
+    if (Object.keys(values).length === 0) return;
+    syncSelectedModels(values);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    values.PROMPT_LLM_PROVIDER,
+    values.LYRICS_LLM_PROVIDER,
+    values.IMAGE_LLM_PROVIDER,
+    values.TRACKDNA_LLM_PROVIDER,
+    values.ADVANCED_LLM_PROVIDER,
+    values.LYRICIQ_LLM_PROVIDER,
+  ]);
 
   // Eden AI's model catalog is public — fetch it eagerly (unlike OpenRouter's,
   // which requires an API key and a manual "Retrieve Models" click) so its
@@ -501,14 +538,17 @@ export default function SettingsPage() {
   }
 
   const dirtyKeys = TRACKED_SETTINGS_KEYS.filter((key) => (values[key] ?? "") !== (savedValues[key] ?? ""));
+  const dirtyAiRoutingKeys = dirtyKeys.filter((key) => AI_ROUTING_KEY_SET.has(key));
 
-  async function saveAllChanges() {
+  async function saveChanges(keys: string[]) {
+    if (keys.length === 0) return;
     setSavingAll(true);
     setSaveError(null);
+    setSavedFlash(false);
     const appUrl = values.APP_URL?.trim();
     const succeeded: Record<string, string> = {};
     try {
-      for (const key of dirtyKeys) {
+      for (const key of keys) {
         let value = values[key] ?? "";
         if (!value && appUrl && key.endsWith("_WEBHOOK_URL")) {
           const def = WEBHOOK_DEFAULTS.find((d) => d.key === key);
@@ -534,9 +574,15 @@ export default function SettingsPage() {
     } finally {
       if (Object.keys(succeeded).length > 0) {
         setSavedValues((prev) => ({ ...prev, ...succeeded }));
+        setSavedFlash(true);
+        window.setTimeout(() => setSavedFlash(false), 2500);
       }
       setSavingAll(false);
     }
+  }
+
+  function saveAllChanges() {
+    void saveChanges(dirtyKeys);
   }
 
   function discardChanges() {
@@ -811,6 +857,11 @@ export default function SettingsPage() {
                   onToggleTimecodedDropdown={() => { setShowTimecodedModelDropdown((v) => !v); setShowPromptModelDropdown(false); setShowLyricsModelDropdown(false); setShowImageModelDropdown(false); setShowTrackDnaModelDropdown(false); setShowAdvancedDnaModelDropdown(false); setShowLyricIqModelDropdown(false); }}
                   isAdmin={user?.role === "admin"}
                   onReadMore={setModelDetail}
+                  saveCount={dirtyAiRoutingKeys.length}
+                  saving={savingAll}
+                  saveError={saveError}
+                  savedFlash={savedFlash}
+                  onSave={() => void saveChanges(dirtyAiRoutingKeys)}
                   tclEditorBehavior={normalizeTclEditorBehavior(values.TCL_AUTO_JUMP_EDITOR)}
                   onTclEditorBehaviorChange={setTclEditorBehavior}
                   onGetModels={getOpenRouterModels}
