@@ -95,21 +95,43 @@ export async function syncApimartTrack(
   const audioRes = await axios.get(result.audioUrl, {
     responseType: "arraybuffer",
     timeout: 60000,
+  }).catch((error: any) => {
+    // A task can be long past the provider's download window: the status still
+    // resolves, the audio URL 403s. That is "nothing to recover", not a crash —
+    // one expired URL must not abort a batch of imports.
+    console.error(
+      `[${logTag}] APIMart audio download failed for track ${track.id} (task ${parentJobId}):`,
+      error?.response?.status ?? error?.message ?? error
+    );
+    return null;
   });
+  if (!audioRes) {
+    return { state: "unavailable" };
+  }
   const audioBuffer = Buffer.from(audioRes.data);
   const format = "mp3";
   const s3Key = `tracks/${track.id}/audio.${format}`;
-  const [duration, audioDna] = await Promise.all([
-    extractAudioDuration(audioBuffer),
-    computeAudioDna({
-      audioBuffer,
-      prompt: track.prompt,
-      lyrics: track.lyrics,
-      instrumental: track.instrumental,
-    }),
-  ]);
 
-  await uploadToS3(s3Key, audioBuffer, "audio/mpeg");
+  let duration: Awaited<ReturnType<typeof extractAudioDuration>>;
+  let audioDna: Awaited<ReturnType<typeof computeAudioDna>>;
+  try {
+    [duration, audioDna] = await Promise.all([
+      extractAudioDuration(audioBuffer),
+      computeAudioDna({
+        audioBuffer,
+        prompt: track.prompt,
+        lyrics: track.lyrics,
+        instrumental: track.instrumental,
+      }),
+    ]);
+    await uploadToS3(s3Key, audioBuffer, "audio/mpeg");
+  } catch (error: any) {
+    console.error(
+      `[${logTag}] storing APIMart audio failed for track ${track.id}:`,
+      error?.message ?? error
+    );
+    return { state: "unavailable" };
+  }
 
   const updated = await db
     .update(tracks)

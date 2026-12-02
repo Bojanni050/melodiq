@@ -80,7 +80,14 @@ async function main() {
       continue;
     }
 
-    const outcome = await syncApimartTrack(row.track, "recover-script", { autoTcl: false });
+    let outcome: Awaited<ReturnType<typeof syncApimartTrack>>;
+    try {
+      outcome = await syncApimartTrack(row.track, "recover-script", { autoTcl: false });
+    } catch (error: any) {
+      // Never let one row end the batch.
+      console.error(`  unexpected error:`, error?.message ?? error);
+      outcome = { state: "unavailable" };
+    }
     counts[outcome.state] += 1;
     console.log(`${label} → ${outcome.state}`);
 
