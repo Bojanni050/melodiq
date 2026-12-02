@@ -197,6 +197,8 @@ const TrackCard = memo(function TrackCard({
   const [dnaRefreshKey, setDnaRefreshKey] = useState(0);
   const [retryingWav, setRetryingWav] = useState(false);
   const [retryWavResult, setRetryWavResult] = useState<"success" | "error" | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const [recoverResult, setRecoverResult] = useState<"success" | "error" | "pending" | null>(null);
   const [convertingMp3, setConvertingMp3] = useState(false);
   const [convertMp3Result, setConvertMp3Result] = useState<"success" | "error" | null>(null);
   const [localS3KeyMp3, setLocalS3KeyMp3] = useState<string | null>(track.s3KeyMp3 ?? null);
@@ -413,8 +415,35 @@ const TrackCard = memo(function TrackCard({
     }
   }
 
-  async function handleConvertMp3() {
-    setConvertingMp3(true);
+  async function handleRecover() {
+    setRecovering(true);
+    setRecoverResult(null);
+    try {
+      const res = await fetch(`/api/tracks/${track.id}/recover`, { method: "POST" });
+      const body = await res.json().catch(() => null);
+      if (res.status === 409) {
+        // Provider is still working on it — not an error, just early.
+        setRecoverResult("pending");
+        return;
+      }
+      if (!res.ok || !body?.track || !isForExpectedTrack(body.track.id, track.id, "recover")) {
+        console.error(`Failed to recover generation: HTTP ${res.status}`, body);
+        setRecoverResult("error");
+        return;
+      }
+      setRecoverResult(body.track.status === "done" ? "success" : "error");
+      mutate((key: any) => typeof key === "string" && key.startsWith("/api/tracks"), undefined, { revalidate: true });
+      window.dispatchEvent(new CustomEvent("tracks-changed"));
+    } catch (error) {
+      console.error("Failed to recover generation:", error);
+      setRecoverResult("error");
+    } finally {
+      setRecovering(false);
+      setTimeout(() => setRecoverResult(null), 6000);
+    }
+  }
+
+  async function handleConvertMp3() {    setConvertingMp3(true);
     setConvertMp3Result(null);
     try {
       const res = await fetch(`/api/tracks/${track.id}/convert-mp3`, {
@@ -1356,7 +1385,28 @@ const TrackCard = memo(function TrackCard({
             </p>
           )}
           {track.error && (
-            <p className="text-sm text-red-400 mt-0.5">{track.error}</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+              <p className="text-sm text-red-400">{track.error}</p>
+              {/* A generation the timeout sweep gave up on can still be sitting
+                  finished at the provider — offer to fetch it instead of making
+                  the user pay for a re-generation. */}
+              {canManage && track.status === "failed" && track.jobId && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleRecover();
+                  }}
+                  disabled={recovering}
+                  className="px-2 py-0.5 text-[10px] font-medium rounded border border-line bg-white/5 text-ink-muted hover:text-ink hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {recovering
+                    ? "Herstellen…"
+                    : recoverResult === "pending"
+                      ? "Nog bezig bij de provider"
+                      : "Herstel generatie"}
+                </button>
+              )}
+            </div>
           )}
           {tclError && (
             <p className="text-sm text-red-400 mt-0.5">{tclError}</p>

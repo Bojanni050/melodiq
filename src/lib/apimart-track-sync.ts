@@ -1,0 +1,154 @@
+/**
+ * One place that turns an APIMart task into a saved track.
+ *
+ * Three callers need exactly this: the single-track poll (GET /api/tracks/[id]),
+ * the list poll's active-polling fallback (GET /api/tracks) and the manual
+ * recovery of a row the timeout sweep gave up on (POST /api/tracks/[id]/recover,
+ * scripts/recover-apimart-timeouts.ts). Before this module each had — or would
+ * have had — its own copy of the download → duration → DNA → S3 → update dance,
+ * which is how a fix lands in one path and not the other.
+ *
+ * The outcome is explicit instead of "return the track or null": a caller has to
+ * distinguish "the provider is still working" (keep waiting) from "the provider
+ * is unreachable" (recovery failed) from "done".
+ */
+
+import axios from "axios";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { tracks } from "@/db/schema";
+import { createApimartAlignedLyrics, getApimartTaskStatus } from "@/lib/providers/apimart";
+import { uploadToS3 } from "@/lib/s3";
+import { extractAudioDuration } from "@/lib/audio-duration";
+import { computeAudioDna } from "@/lib/audio-dna";
+import { detectAndSaveLanguageIfMissing } from "@/lib/language-detect";
+import { isTclAutoGenerateEnabled } from "@/lib/tcl/auto-generate";
+
+export type TrackRow = typeof tracks.$inferSelect;
+
+export type ApimartSyncOutcome =
+  | { state: "done"; track: TrackRow }
+  | { state: "failed"; track: TrackRow }
+  | { state: "pending" }
+  | { state: "unavailable" };
+
+export type ApimartSyncOptions = {
+  /**
+   * Whether a finished take may submit an aligned-lyrics (TCL) job, following
+   * the Settings switch. Bulk recovery turns it off so importing 80 old rows
+   * doesn't queue 80 paid lyric alignments in one go.
+   */
+  autoTcl?: boolean;
+};
+
+/**
+ * Reads the task from APIMart and, when it is finished, stores the take that
+ * belongs to `track` (`jobId` with a `:1` suffix means the second take).
+ *
+ * Never throws: a provider hiccup is reported as "unavailable" so the caller can
+ * leave the row alone instead of failing a generation that is still alive.
+ */
+export async function syncApimartTrack(
+  track: TrackRow,
+  logTag = "apimart-sync",
+  options: ApimartSyncOptions = {}
+): Promise<ApimartSyncOutcome> {
+  if (track.provider !== "apimart" || !track.jobId || !track.id) {
+    return { state: "unavailable" };
+  }
+
+  const parentJobId = track.jobId.split(":")[0];
+  const isSecond = track.jobId.endsWith(":1");
+
+  let status: Awaited<ReturnType<typeof getApimartTaskStatus>>;
+  try {
+    status = await getApimartTaskStatus(parentJobId);
+  } catch (error: any) {
+    console.error(
+      `[${logTag}] APIMart status fetch failed for track ${track.id} (task ${parentJobId}):`,
+      error?.message ?? error
+    );
+    return { state: "unavailable" };
+  }
+
+  if (status.status === "failed") {
+    const updated = await db
+      .update(tracks)
+      .set({ status: "failed", error: status.error || "Generation failed" })
+      .where(eq(tracks.id, track.id))
+      .returning();
+    return { state: "failed", track: updated[0] ?? track };
+  }
+
+  if (status.status !== "completed") {
+    return { state: "pending" };
+  }
+
+  const result = isSecond ? status.tracks[1] : status.tracks[0];
+  // A finished task can still miss one of its two takes; that take is not
+  // coming later, but treating it as pending keeps the row from being failed by
+  // the sweep while the other caller may still resolve it.
+  if (!result?.audioUrl) {
+    return { state: "pending" };
+  }
+
+  const audioRes = await axios.get(result.audioUrl, {
+    responseType: "arraybuffer",
+    timeout: 60000,
+  });
+  const audioBuffer = Buffer.from(audioRes.data);
+  const format = "mp3";
+  const s3Key = `tracks/${track.id}/audio.${format}`;
+  const [duration, audioDna] = await Promise.all([
+    extractAudioDuration(audioBuffer),
+    computeAudioDna({
+      audioBuffer,
+      prompt: track.prompt,
+      lyrics: track.lyrics,
+      instrumental: track.instrumental,
+    }),
+  ]);
+
+  await uploadToS3(s3Key, audioBuffer, "audio/mpeg");
+
+  const updated = await db
+    .update(tracks)
+    .set({
+      status: "done",
+      s3Key,
+      format,
+      duration,
+      audioDna,
+      audioUrl: `/api/tracks/${track.id}/download`,
+      // Clear the timeout text a recovered row was carrying; a done track with
+      // an error string shows up as broken in the library.
+      error: null,
+    })
+    .where(eq(tracks.id, track.id))
+    .returning();
+
+  if (!track.language) {
+    detectAndSaveLanguageIfMissing({
+      id: track.id,
+      language: track.language,
+      lyrics: track.lyrics,
+      instrumental: track.instrumental,
+    }).catch((error) => console.error(`[${logTag}] language detection failed (apimart)`, error));
+  }
+
+  if (!track.instrumental && options.autoTcl !== false && (await isTclAutoGenerateEnabled())) {
+    const audioIndex = isSecond ? 2 : 1;
+    createApimartAlignedLyrics(parentJobId, audioIndex)
+      .then((submitRes) =>
+        db
+          .update(tracks)
+          .set({ lyricsTimestamps: JSON.stringify({ task_id: submitRes.taskId }) })
+          .where(eq(tracks.id, track.id))
+      )
+      .catch((error) => console.error(`[${logTag}] aligned lyrics submit failed (apimart)`, error));
+  }
+
+  // WAV/HD conversion is opt-in via the "Convert to WAV" track menu action.
+
+  return { state: "done", track: updated[0] ?? track };
+}

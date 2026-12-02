@@ -11,7 +11,7 @@ import { isTclAutoGenerateEnabled } from "@/lib/tcl/auto-generate";
 import { extractPoYoErrorMessage, getPoYoStatus, getPoYoStatusValue, getPoYoTimestampedLyrics } from "@/lib/providers/poyo";
 import { getTempolorStatus } from "@/lib/providers/tempolor";
 import { getApiframeStatus } from "@/lib/providers/apiframe";
-import { getApimartTaskStatus, getApimartRawTaskStatus, createApimartAlignedLyrics } from "@/lib/providers/apimart";
+import { getApimartRawTaskStatus, createApimartAlignedLyrics } from "@/lib/providers/apimart";
 import { getMusicGptConversionById } from "@/lib/providers/musicgpt";
 import { uploadToS3 } from "@/lib/s3";
 import { syncPoYoTaskResult } from "@/lib/poyo-sync";
@@ -29,8 +29,9 @@ import { detectLyricsLanguage } from "@/lib/detect-lyrics-language";
 import axios from "axios";
 import { requireAuth } from "@/lib/require-auth";
 import { ensureDefaultWorkspaceForUser, ensureWorkspaceSchema } from "@/lib/workspaces";
+import { syncApimartTrack } from "@/lib/apimart-track-sync";
+import { GENERATION_TIMEOUT_ERROR, GENERATION_TIMEOUT_MS } from "@/lib/generation-timeout";
 
-const GENERATION_TIMEOUT_MS = 15 * 60 * 1000;
 const DEFAULT_WORKSPACE_SENTINEL = "workspace-default";
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -490,86 +491,12 @@ export async function GET(
   }
 
   if (track.provider === "apimart" && track.jobId) {
-    try {
-      const parentJobId = track.jobId.split(":")[0];
-      const status = await getApimartTaskStatus(parentJobId);
-
-      if (status.status === "completed") {
-        const isSecond = track.jobId.endsWith(":1");
-        const result = isSecond ? status.tracks[1] : status.tracks[0];
-
-        if (result?.audioUrl) {
-          const mp3Res = await axios.get(result.audioUrl, { responseType: "arraybuffer", timeout: 60000 });
-          const mp3Buffer = Buffer.from(mp3Res.data);
-          const format = "mp3";
-          const s3Key = `tracks/${track.id}/audio.${format}`;
-          const [duration, audioDna] = await Promise.all([
-            extractAudioDuration(mp3Buffer),
-            computeAudioDna({
-              audioBuffer: mp3Buffer,
-              prompt: track.prompt,
-              lyrics: track.lyrics,
-              instrumental: track.instrumental,
-            }),
-          ]);
-
-          await uploadToS3(s3Key, mp3Buffer, "audio/mpeg");
-
-          const updated = await db
-            .update(tracks)
-            .set({
-              status: "done",
-              s3Key,
-              format,
-              duration,
-              audioDna,
-              audioUrl: `/api/tracks/${track.id}/download`,
-            })
-            .where(eq(tracks.id, track.id!))
-            .returning();
-
-          if (!track.language) {
-            detectAndSaveLanguageIfMissing({
-              id: track.id!,
-              language: track.language,
-              lyrics: track.lyrics,
-              instrumental: track.instrumental,
-            }).catch((error) => console.error("[tracks/[id]] language detection failed (apimart)", error));
-          }
-
-          if (!track.instrumental && (await isAutoTclEnabled())) {
-            const audioIndex = isSecond ? 2 : 1;
-            createApimartAlignedLyrics(parentJobId, audioIndex)
-              .then((submitRes) =>
-                db
-                  .update(tracks)
-                  .set({ lyricsTimestamps: JSON.stringify({ task_id: submitRes.taskId }) })
-                  .where(eq(tracks.id, track.id!))
-              )
-              .catch((error) => console.error("[tracks/[id]] aligned lyrics submit failed (apimart)", error));
-          }
-
-          // WAV/HD conversion is no longer requested automatically here — the user
-          // triggers it on-demand via the "Convert to WAV" track menu action instead.
-
-          return NextResponse.json(updated[0]);
-        }
-      }
-
-      if (status.status === "failed") {
-        const updated = await db
-          .update(tracks)
-          .set({ status: "failed", error: status.error || "Generation failed" })
-          .where(eq(tracks.id, track.id!))
-          .returning();
-        return NextResponse.json(updated[0]);
-      }
-
-      return NextResponse.json(track);
-    } catch (e: any) {
-      console.error(`[tracks/[id]] active polling failed for APIMart track ${track.id}:`, e?.message ?? e);
-      return NextResponse.json(track);
+    // Same collection path as GET /api/tracks and the recovery route.
+    const outcome = await syncApimartTrack(track, "tracks/[id]");
+    if (outcome.state === "done" || outcome.state === "failed") {
+      return NextResponse.json(outcome.track);
     }
+    return NextResponse.json(track);
   }
 
   if (track.provider === "musicgpt" && track.conversionId) {
@@ -711,7 +638,7 @@ export async function GET(
     if (elapsed > GENERATION_TIMEOUT_MS) {
       const updated = await db
         .update(tracks)
-        .set({ status: "failed", error: "Generation timed out. Please try again." })
+        .set({ status: "failed", error: GENERATION_TIMEOUT_ERROR })
         .where(eq(tracks.id, track.id!))
         .returning();
       return NextResponse.json(updated[0]);

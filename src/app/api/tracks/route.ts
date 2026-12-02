@@ -8,7 +8,6 @@ import { extractPoYoErrorMessage, getPoYoStatus, getPoYoStatusValue } from "@/li
 import { syncPoYoTaskResult } from "@/lib/poyo-sync";
 import { getOriginalPoYoTaskId } from "@/lib/request-wav-conversion";
 import { retryStaleApimartAlignedLyrics } from "@/lib/apimart-lyrics";
-import { isTclAutoGenerateEnabled } from "@/lib/tcl/auto-generate";
 import { retryStaleApimartWavConversions } from "@/lib/apimart-wav";
 import { uploadToS3 } from "@/lib/s3";
 import { type AudioFormat, contentTypeForFormat, detectFormatFromUrl, detectFormatFromContentType } from "@/lib/audio-format";
@@ -26,7 +25,8 @@ import { generateAndSaveCoverArtForBatch, generateAndSaveCoverArt, processAndUpl
 import { detectAndSaveLanguageIfMissing } from "@/lib/language-detect";
 import { getTempolorStatus } from "@/lib/providers/tempolor";
 import { getApiframeStatus } from "@/lib/providers/apiframe";
-import { getApimartTaskStatus, createApimartAlignedLyrics } from "@/lib/providers/apimart";
+import { syncApimartTrack } from "@/lib/apimart-track-sync";
+import { GENERATION_TIMEOUT_ERROR, GENERATION_TIMEOUT_MS } from "@/lib/generation-timeout";
 import { getMusicGptConversionById } from "@/lib/providers/musicgpt";
 import axios from "axios";
 import {
@@ -47,8 +47,6 @@ import {
 } from "./upload-helpers";
 
 export const dynamic = "force-dynamic";
-
-const GENERATION_TIMEOUT_MS = 15 * 60 * 1000;
 
 const MAX_FILES_PER_UPLOAD = 10;
 const MAX_TRACKS_PER_COVER_REGEN = 50;
@@ -169,24 +167,6 @@ export async function GET(request: NextRequest) {
         isNull(tracks.archivedAt),
         isNull(tracks.hiddenAt)
       );
-
-  // Run database timeout check before fetching tracks
-  if (!statusFilter && !trashOnly && !archiveOnly) {
-    const timeoutCutoff = new Date(Date.now() - GENERATION_TIMEOUT_MS);
-    await db.update(tracks)
-      .set({ status: "failed", error: "Generation timed out. Please try again." })
-      .where(
-        and(
-          eq(tracks.userId, userId),
-          inArray(tracks.status, ["pending", "generating"]),
-          ne(tracks.provider, "musicgpt"),
-          lt(tracks.createdAt, timeoutCutoff),
-          isNull(tracks.deletedAt),
-          isNull(tracks.archivedAt),
-          isNull(tracks.hiddenAt)
-        )
-      );
-  }
 
   // Active-polling fallback: Check status of active (pending/generating) tracks
   if (!statusFilter && !trashOnly && !archiveOnly) {
@@ -349,76 +329,9 @@ export async function GET(request: NextRequest) {
 
           // 2c. APIMart active polling fallback
           else if (track.provider === "apimart" && track.jobId) {
-            try {
-              const parentJobId = track.jobId.split(":")[0];
-              const status = await getApimartTaskStatus(parentJobId);
-
-              if (status.status === "completed") {
-                const isSecond = track.jobId.endsWith(":1");
-                const result = isSecond ? status.tracks[1] : status.tracks[0];
-
-                if (result?.audioUrl) {
-                  const mp3Res = await axios.get(result.audioUrl, { responseType: "arraybuffer", timeout: 60000 });
-                  const mp3Buffer = Buffer.from(mp3Res.data);
-                  const format = "mp3";
-                  const s3Key = `tracks/${track.id}/audio.${format}`;
-                  const [duration, audioDna] = await Promise.all([
-                    extractAudioDuration(mp3Buffer),
-                    computeAudioDna({
-                      audioBuffer: mp3Buffer,
-                      prompt: track.prompt,
-                      lyrics: track.lyrics,
-                      instrumental: track.instrumental,
-                    }),
-                  ]);
-
-                  await uploadToS3(s3Key, mp3Buffer, "audio/mpeg");
-
-                  await db
-                    .update(tracks)
-                    .set({
-                      status: "done",
-                      s3Key,
-                      format,
-                      duration,
-                      audioDna,
-                      audioUrl: `/api/tracks/${track.id}/download`,
-                    })
-                    .where(eq(tracks.id, track.id));
-
-                  if (!track.language) {
-                    detectAndSaveLanguageIfMissing({
-                      id: track.id!,
-                      language: track.language,
-                      lyrics: track.lyrics,
-                      instrumental: track.instrumental,
-                    }).catch((error) => console.error("[tracks-api] language detection failed (apimart)", error));
-                  }
-
-                  if (!track.instrumental && (await isTclAutoGenerateEnabled())) {
-                    const audioIndex = isSecond ? 2 : 1;
-                    createApimartAlignedLyrics(parentJobId, audioIndex)
-                      .then((submitRes) =>
-                        db
-                          .update(tracks)
-                          .set({ lyricsTimestamps: JSON.stringify({ task_id: submitRes.taskId }) })
-                          .where(eq(tracks.id, track.id))
-                      )
-                      .catch((error) => console.error("[tracks-api] aligned lyrics submit failed (apimart)", error));
-                  }
-
-                  // WAV/HD conversion is no longer requested automatically here — the
-                  // user triggers it on-demand via the "Convert to WAV" track menu action.
-                }
-              } else if (status.status === "failed") {
-                await db
-                  .update(tracks)
-                  .set({ status: "failed", error: status.error || "Generation failed" })
-                  .where(eq(tracks.id, track.id));
-              }
-            } catch (e: any) {
-              console.error(`[tracks-api] Failed active polling for APIMart track ${track.id}:`, e?.message ?? e);
-            }
+            // Shared with GET /api/tracks/[id] and the manual recovery route so
+            // all three collect a finished task the same way.
+            await syncApimartTrack(track, "tracks-api");
           }
 
           // 3. MusicGPT active polling fallback
@@ -509,6 +422,27 @@ export async function GET(request: NextRequest) {
     void retryStaleApimartAlignedLyrics(userId).catch((e: any) =>
       console.error("[tracks-api] retryStaleApimartAlignedLyrics failed:", e?.message ?? e)
     );
+
+    // Give up on a row only *after* the provider has been asked: a finished
+    // task must be collected, not failed. The order here is the whole bug fix
+    // from 2026-12-02 — this sweep used to run before the poll above, so a
+    // generation that completed while the tab was backgrounded (no polling
+    // for >15 min) was killed on the first request after returning, with the
+    // paid audio still waiting at the provider.
+    const timeoutCutoff = new Date(Date.now() - GENERATION_TIMEOUT_MS);
+    await db.update(tracks)
+      .set({ status: "failed", error: GENERATION_TIMEOUT_ERROR })
+      .where(
+        and(
+          eq(tracks.userId, userId),
+          inArray(tracks.status, ["pending", "generating"]),
+          ne(tracks.provider, "musicgpt"),
+          lt(tracks.createdAt, timeoutCutoff),
+          isNull(tracks.deletedAt),
+          isNull(tracks.archivedAt),
+          isNull(tracks.hiddenAt)
+        )
+      );
   }
 
   const finalTracks = await db
