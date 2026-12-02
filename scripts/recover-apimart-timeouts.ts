@@ -24,11 +24,11 @@
 
 import "./env";
 
-import { and, eq, like, isNotNull } from "drizzle-orm";
+import { and, eq, like, isNotNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { tracks, users } from "@/db/schema";
 import { syncApimartTrack } from "@/lib/apimart-track-sync";
-import { GENERATION_TIMEOUT_ERROR } from "@/lib/generation-timeout";
+import { GENERATION_EXPIRED_ERROR, GENERATION_TIMEOUT_ERROR } from "@/lib/generation-timeout";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 
@@ -47,7 +47,12 @@ async function main() {
   const where = and(
     eq(tracks.provider, "apimart"),
     eq(tracks.status, "failed"),
-    like(tracks.error, `${GENERATION_TIMEOUT_ERROR}%`),
+    // The old sweep wrote an English message that rows from before this fix
+    // still carry; both prefixes count as "gave up on it".
+    or(
+      like(tracks.error, `${GENERATION_TIMEOUT_ERROR}%`),
+      like(tracks.error, "Generation timed out%")
+    ),
     isNotNull(tracks.jobId)
   );
 
@@ -70,7 +75,7 @@ async function main() {
       "."
   );
 
-  const counts = { done: 0, failed: 0, pending: 0, unavailable: 0 };
+  const counts = { done: 0, failed: 0, pending: 0, expired: 0, unavailable: 0 };
 
   for (const [index, row] of selected.entries()) {
     const label = `[${index + 1}/${selected.length}] ${row.track.id} — ${row.track.title ?? "untitled"} (${row.track.createdAt.toISOString()})`;
@@ -91,6 +96,15 @@ async function main() {
     counts[outcome.state] += 1;
     console.log(`${label} → ${outcome.state}`);
 
+    if (outcome.state === "expired") {
+      // Say it in the row itself: this one is never coming back, so the card
+      // should stop suggesting a retry of the recovery.
+      await db
+        .update(tracks)
+        .set({ error: GENERATION_EXPIRED_ERROR })
+        .where(eq(tracks.id, row.track.id));
+    }
+
     // Gentle on the provider: two takes of one generation share a task, and a
     // full run visits dozens of them.
     await sleep(400);
@@ -99,7 +113,8 @@ async function main() {
   if (!DRY_RUN) {
     console.log(
       `\nDone: ${counts.done} imported, ${counts.failed} failed at the provider, ` +
-        `${counts.pending} still running, ${counts.unavailable} unreachable/expired.`
+        `${counts.pending} still running, ${counts.expired} expired at the provider, ` +
+        `${counts.unavailable} temporarily unreachable.`
     );
   }
 }

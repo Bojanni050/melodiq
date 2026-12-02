@@ -30,7 +30,18 @@ export type ApimartSyncOutcome =
   | { state: "done"; track: TrackRow }
   | { state: "failed"; track: TrackRow }
   | { state: "pending" }
+  /** The provider no longer has the task or its audio — nothing to collect, ever. */
+  | { state: "expired"; reason: string }
+  /** Temporary: network/provider hiccup. Worth trying again later. */
   | { state: "unavailable" };
+
+/** APIMart says the task is gone, or its audio URL refuses to serve it. */
+function looksLikeExpiredTask(error: any): boolean {
+  const statusCode = error?.statusCode ?? error?.response?.status;
+  if (statusCode === 404 || statusCode === 410 || statusCode === 403) return true;
+  const message = String(error?.message ?? "");
+  return /not found|expired|no such task/i.test(message);
+}
 
 export type ApimartSyncOptions = {
   /**
@@ -68,6 +79,9 @@ export async function syncApimartTrack(
       `[${logTag}] APIMart status fetch failed for track ${track.id} (task ${parentJobId}):`,
       error?.message ?? error
     );
+    if (looksLikeExpiredTask(error)) {
+      return { state: "expired", reason: String(error?.message ?? "task not found") };
+    }
     return { state: "unavailable" };
   }
 
@@ -106,7 +120,7 @@ export async function syncApimartTrack(
     return null;
   });
   if (!audioRes) {
-    return { state: "unavailable" };
+    return { state: "expired", reason: "audio URL no longer serves the file" };
   }
   const audioBuffer = Buffer.from(audioRes.data);
   const format = "mp3";

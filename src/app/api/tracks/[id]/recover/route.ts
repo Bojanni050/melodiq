@@ -31,6 +31,7 @@ import {
 } from "@/lib/providers/poyo";
 import { syncPoYoTaskResult } from "@/lib/poyo-sync";
 import { getOriginalPoYoTaskId } from "@/lib/request-wav-conversion";
+import { GENERATION_EXPIRED_ERROR } from "@/lib/generation-timeout";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,17 @@ export async function POST(
         { error: "De generatie loopt bij de provider nog. Probeer het zo opnieuw." },
         { status: 409 }
       );
+    }
+    if (outcome.state === "expired") {
+      // Permanent, and worth saying out loud: this row will never get its
+      // audio, so replace the timeout text with that fact instead of leaving
+      // the user retrying a recovery that cannot succeed.
+      const [updated] = await db
+        .update(tracks)
+        .set({ error: GENERATION_EXPIRED_ERROR })
+        .where(and(eq(tracks.id, id), eq(tracks.userId, userId)))
+        .returning();
+      return NextResponse.json({ track: updated ?? track });
     }
     return NextResponse.json(
       { error: "Kon de status bij APIMart niet ophalen. Probeer het later opnieuw." },
