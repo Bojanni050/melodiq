@@ -21,9 +21,11 @@ export interface ReuseTrack {
   lyrics?: string | null;
   title?: string | null;
   vocalGender?: string | null;
+  /** The cloned voice the track was sung with, if any (see the Voice picker). */
+  voiceId?: string | null;
 }
 
-/** Payload the Studio page reads on mount. Title/gender only ride along when known. */
+/** Payload the Studio page reads on mount. Title/gender/voice only ride along when known. */
 export interface ReusePayload {
   songIdea: string;
   lyrics: string;
@@ -31,13 +33,14 @@ export interface ReusePayload {
   vocalGender?: "female" | "male";
   /** Set when the user chose to clear the Studio title; the Studio then empties it. */
   clearTitle?: boolean;
-  /** Set when the user chose to reset the voice; the Studio then sets vocal gender back to "auto". */
-  resetVocalGender?: boolean;
+  /** The cloned voice to select in the Studio, so the next generation sings with it. */
+  voiceId?: string;
 }
 
 /** Answers to the Reuse Prompt dialog's questions. */
 export interface ReuseOptions {
   clearTitle?: boolean;
+  /** "Reset" means the track's cloned voice is not carried over; the Studio selection stays as it is. */
   resetVoice?: boolean;
 }
 
@@ -69,10 +72,11 @@ export const REUSE_SCOPE_LABEL: Record<ReuseScope, string> = {
  * explicitly asked to start without a title, so it wins over the track's own
  * title and the Studio empties the field.
  *
- * `resetVoice` comes from the dialog's voice question: the user asked for the
- * voice to fall back to "auto", so the track's gender is not carried over and
- * the Studio resets its selection. "Keep voice" stays the old behaviour — the
- * track's gender rides along when it has one.
+ * `resetVoice` comes from the dialog's voice question: "reset" means the track's
+ * cloned voice is not carried over, and the Studio's current selection is left
+ * alone. "Keep voice" carries the track's voice id, and the Studio selects it —
+ * a voice that was deleted in the meantime is simply ignored there. Vocal
+ * gender is metadata, not the cloned voice, so it always rides along.
  */
 export function buildReusePayload(
   track: ReuseTrack,
@@ -89,11 +93,8 @@ export function buildReusePayload(
     const title = typeof track.title === "string" ? track.title.trim() : "";
     if (title) payload.title = title;
   }
-  if (options?.resetVoice) {
-    payload.resetVocalGender = true;
-  } else {
-    const vocalGender = normalizeReuseVocalGender(track.vocalGender);
-    if (vocalGender) payload.vocalGender = vocalGender;
-  }
+  const vocalGender = normalizeReuseVocalGender(track.vocalGender);
+  if (vocalGender) payload.vocalGender = vocalGender;
+  if (!options?.resetVoice && track.voiceId) payload.voiceId = track.voiceId;
   return payload;
 }

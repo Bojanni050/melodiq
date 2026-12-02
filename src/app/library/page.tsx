@@ -715,6 +715,7 @@ export default function LibraryPage() {
 
       {reuseConfirmTrack && (
         <ReuseConfirmDialog
+          hasVoice={Boolean(reuseConfirmTrack.track.voiceId)}
           onConfirm={({ clearTitle, resetVoice }) => {
             const pending = reuseConfirmTrack;
             setReuseConfirmTrack(null);

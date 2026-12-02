@@ -1,6 +1,6 @@
 # MelodIQ — User Guide
 
-**Versie: 202612021605**
+**Versie: 202612021615**
 
 > AI Music Generation Web App
 
@@ -418,7 +418,7 @@ De pagina **Slim Archief** (sidebar) groepeert tracks met vergelijkbare lyrics, 
   - **Both** — prompt én lyrics, zoals het altijd werkte
 
   Staan er al tekstvelden gevuld in de Studio, dan vraagt het eerst of die mogen worden overschreven. Het submenu is er nu ook in Library, Playlists, Archief en Releases.
-- **Reuse Prompt vraagt nu twee dingen voordat het doorgaat**: of de **titel** gewist moet worden, en of de **stem** gereset moet worden. Bij "Titel wissen" blijft het titelveld leeg en wordt de tracktitel niet overgenomen; bij "Titel behouden" wordt de Studio-titel gevuld met de tracktitel. Bij "Stem resetten" gaat de Vocal Gender-selectie terug naar **Auto** en wordt de zangstem van de track niet overgenomen; bij "Stem behouden" wordt Vrouw/Man overgenomen. De gender wordt alleen gezet als de track hem kent — bij generatie opgeslagen; oudere tracks hebben hem niet, dan blijft je huidige keuze staan.
+- **Reuse Prompt vraagt nu twee dingen voordat het doorgaat**: of de **titel** gewist moet worden, en — als de track met een gekloonde stem is gezongen — of die **stem** overgenomen moet worden. Bij "Titel wissen" blijft het titelveld leeg en wordt de tracktitel niet overgenomen; bij "Titel behouden" wordt de Studio-titel gevuld met de tracktitel. Bij "Stem overnemen" wordt de stem waarmee de track is gezongen in de Studio geselecteerd (dezelfde keuze als in de Stem-picker), zodat de volgende generatie die stem gebruikt. Bij "Niet overnemen" blijft je huidige stemkeuze in de Studio staan. De stemvraag verschijnt alleen bij tracks die met een gekloonde stem zijn gemaakt.
 - Klik op de **titel** van een track om rechts het **Track Details**-paneel te openen, met hetzelfde uiterlijk en dezelfde gegevens als elders in de app: cover, titel, artiest, lyrics, prompt en de metadata. De titel is nu een aan/uit-knop; **Library** ernaast springt nog steeds direct naar de track in de Library. Het paneel is versleepbaar en alleen zichtbaar op een breed scherm.
 - In dat paneel staat na de taal ook **met welke generator de track is gemaakt** (bijv. "Suno 5.5", "Lyria 3", "Mureka 9"). Interne namen worden daarvoor vertaald: `poyo` + `V5_5` heet hier "Suno 5.5", want PoYo is de API achter Suno. Staat er geen model bij, dan wordt alleen de generator genoemd; is ook die onbekend dan blijft de regel weg.
 - **Mislukte tracks** staan nooit in Slim Archief: ze hebben geen audio om op te vergelijken en vormen dus nooit een groep. Ze staan in de **Library**, waar je ze in één keer kunt opruimen met de knop **"N mislukt verwijderen"** boven de tracklijst. Die verdwijnt vanzelf als er geen mislukte tracks zijn. De tracks gaan naar de prullenbak, niet permanent weg — je herstelt ze vanuit het Archief-tabblad.

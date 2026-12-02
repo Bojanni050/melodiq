@@ -15,6 +15,7 @@ import RecentTracksPanel from "@/components/studio/RecentTracksPanel";
 import ReuseConfirmDialog from "@/components/library/ReuseConfirmDialog";
 import { useTrackManager, type Track } from "@/hooks/useTrackManager";
 import type { ReuseScope } from "@/lib/reuse-prompt";
+import { selectClonedVoice } from "@/lib/voice-sync";
 import { useStudioActions } from "@/hooks/useStudioActions";
 import { useWorkspaceView } from "@/hooks/useWorkspaceView";
 import { useTrackPlayer } from "@/hooks/useTrackPlayer";
@@ -132,7 +133,7 @@ export default function StudioPage() {
       const reuseRaw = sessionStorage.getItem("melodiq-reuse-prompt-payload");
       if (reuseRaw) {
         sessionStorage.removeItem("melodiq-reuse-prompt-payload");
-        const payload = JSON.parse(reuseRaw) as { songIdea: string; lyrics: string; title?: string; vocalGender?: "female" | "male"; clearTitle?: boolean; resetVocalGender?: boolean };
+        const payload = JSON.parse(reuseRaw) as { songIdea: string; lyrics: string; title?: string; vocalGender?: "female" | "male"; clearTitle?: boolean; voiceId?: string };
         const studio = useStudioStore.getState();
         studio.setSongIdea(payload.songIdea);
         studio.setLyrics(payload.lyrics);
@@ -140,10 +141,16 @@ export default function StudioPage() {
         // means the Studio starts with an empty field.
         if (payload.clearTitle) studio.setTitle("");
         else if (typeof payload.title === "string" && payload.title.trim()) studio.setTitle(payload.title.trim());
-        // The voice answer: "reset" sets vocal gender back to Auto, so the
-        // track's own gender (omitted from the payload) cannot win.
-        if (payload.resetVocalGender) studio.setVocalGender("auto");
-        else if (payload.vocalGender === "female" || payload.vocalGender === "male") studio.setVocalGender(payload.vocalGender);
+        if (payload.vocalGender === "female" || payload.vocalGender === "male") studio.setVocalGender(payload.vocalGender);
+        // The dialog's voice answer: the source track's cloned voice is selected
+        // on the server (the same call the Voice picker makes), so the next
+        // generation sings with it. A voice deleted since is simply ignored and
+        // the current selection stays.
+        if (payload.voiceId) {
+          void selectClonedVoice(payload.voiceId).then((selected) => {
+            if (selected) useStudioStore.getState().setUsePersonaVoice(true);
+          });
+        }
         studio.markStart("reuse");
       }
     } catch {
@@ -329,6 +336,7 @@ export default function StudioPage() {
 
       {reuseConfirmTrack && (
         <ReuseConfirmDialog
+          hasVoice={Boolean(reuseConfirmTrack.track.voiceId)}
           onConfirm={({ clearTitle, resetVoice }) => {
             const pending = reuseConfirmTrack;
             setReuseConfirmTrack(null);

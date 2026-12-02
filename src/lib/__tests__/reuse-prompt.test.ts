@@ -73,25 +73,26 @@ describe("buildReusePayload", () => {
     expect(buildReusePayload(rich, "both", {})).not.toHaveProperty("clearTitle");
   });
 
-  it("marks the voice for reset and drops the track's gender when the dialog says so", () => {
-    // "Reset voice" means the Studio falls back to Auto, so the track's own
-    // gender must not ride along — otherwise it would win back the selection.
-    const rich = { ...track, title: "Midnight Drive", vocalGender: "female" };
-    const payload = buildReusePayload(rich, "both", { clearTitle: false, resetVoice: true });
-    expect(payload).toEqual({
-      songIdea: track.prompt,
-      lyrics: track.lyrics,
-      title: "Midnight Drive",
-      resetVocalGender: true,
-    });
-    expect(payload).not.toHaveProperty("vocalGender");
+  it("always carries vocal gender, whatever the voice answer says", () => {
+    // Vocal gender is metadata, not the cloned voice: the voice question must
+    // never change it (the first implementation made that mistake).
+    const rich = { ...track, vocalGender: "female" };
+    expect(buildReusePayload(rich, "both", { resetVoice: true }).vocalGender).toBe("female");
+    expect(buildReusePayload(rich, "both", { resetVoice: false }).vocalGender).toBe("female");
   });
 
-  it("keeps carrying the track's gender when the voice question says 'keep'", () => {
-    const rich = { ...track, vocalGender: "male" };
-    expect(buildReusePayload(rich, "both", { resetVoice: false }).vocalGender).toBe("male");
-    expect(buildReusePayload(rich, "both", { resetVoice: false })).not.toHaveProperty("resetVocalGender");
-    expect(buildReusePayload(rich, "both")).not.toHaveProperty("resetVocalGender");
+  it("carries the track's cloned voice unless the dialog says not to", () => {
+    const voiced = { ...track, voiceId: "voice-1" };
+    expect(buildReusePayload(voiced, "both").voiceId).toBe("voice-1");
+    expect(buildReusePayload(voiced, "both", { resetVoice: false }).voiceId).toBe("voice-1");
+    expect(buildReusePayload(voiced, "both", { resetVoice: true })).not.toHaveProperty("voiceId");
+  });
+
+  it("omits the voice id for tracks without one", () => {
+    // Instrumentals and pre-migration tracks: nothing to carry, and no empty
+    // string that the Studio could mistake for a selection.
+    expect(buildReusePayload(track, "both")).not.toHaveProperty("voiceId");
+    expect(buildReusePayload({ ...track, voiceId: null }, "both")).not.toHaveProperty("voiceId");
   });
 });
 

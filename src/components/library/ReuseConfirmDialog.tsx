@@ -7,32 +7,38 @@ import { useStudioStore } from "@/lib/store";
 export interface ReuseDialogAnswers {
   /** Answer to the title question — both answers continue the reuse. */
   clearTitle: boolean;
-  /** Answer to the voice question: reset the Studio's vocal gender to "auto". */
+  /** Answer to the voice question: true = do not carry the track's cloned voice, keep the Studio's selection. */
   resetVoice: boolean;
 }
 
 interface ReuseConfirmDialogProps {
+  /** Whether the source track was sung with a cloned voice; the voice question is skipped otherwise. */
+  hasVoice?: boolean;
   onConfirm: (answers: ReuseDialogAnswers) => void;
   onCancel: () => void;
 }
 
 /**
- * Shown on every "Reuse Prompt". Two questions are always asked: whether the
- * title should be cleared (the payload otherwise carries the source track's
- * title, and a reused prompt usually means a new song) and whether the voice
- * should be reset (the payload otherwise carries the track's vocal gender).
- * The overwrite warning only appears when there is actually Studio content to
- * lose. Both questions have to be answered before the reuse continues, so the
- * dialog needs no separate confirmation step.
+ * Shown on every "Reuse Prompt". The title question is always asked: the
+ * payload otherwise carries the source track's title, and a reused prompt
+ * usually means a new song. When the track was sung with a cloned voice, the
+ * voice question follows — the Studio can select that voice, or the user can
+ * leave the current selection alone. The overwrite warning only appears when
+ * there is actually Studio content to lose. Every question has to be answered
+ * before the reuse continues, so the dialog needs no separate confirmation step.
  */
-export default function ReuseConfirmDialog({ onConfirm, onCancel }: ReuseConfirmDialogProps) {
+export default function ReuseConfirmDialog({
+  hasVoice = false,
+  onConfirm,
+  onCancel,
+}: ReuseConfirmDialogProps) {
   const t = useT();
   const hasExistingContent = useStudioStore((state) =>
     Boolean(state.songIdea.trim() || state.lyrics.trim())
   );
   const [clearTitle, setClearTitle] = useState<boolean | null>(null);
   const [resetVoice, setResetVoice] = useState<boolean | null>(null);
-  const ready = clearTitle !== null && resetVoice !== null;
+  const ready = clearTitle !== null && (!hasVoice || resetVoice !== null);
 
   const choiceClass = (selected: boolean) =>
     `inline-flex items-center gap-2 border px-3 py-2 text-sm font-medium transition ${
@@ -82,29 +88,30 @@ export default function ReuseConfirmDialog({ onConfirm, onCancel }: ReuseConfirm
               </div>
             </div>
 
-            <div className="mt-4 border-t border-amber-500/20 pt-3">
-              <p className="text-sm font-medium text-amber-100">{t("library.reuseVoiceQuestion")}</p>
-              <p className="mt-1 text-xs text-amber-100/70">{t("library.reuseVoiceHint")}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  aria-pressed={resetVoice === true}
-                  onClick={() => setResetVoice(true)}
-                  className={choiceClass(resetVoice === true)}
-                >
-                  {t("library.resetVoice")}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={resetVoice === false}
-                  onClick={() => setResetVoice(false)}
-                  className={choiceClass(resetVoice === false)}
-                >
-                  {t("library.keepVoice")}
-                </button>
+            {hasVoice && (
+              <div className="mt-4 border-t border-amber-500/20 pt-3">
+                <p className="text-sm font-medium text-amber-100">{t("library.reuseVoiceQuestion")}</p>
+                <p className="mt-1 text-xs text-amber-100/70">{t("library.reuseVoiceHint")}</p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={resetVoice === false}
+                    onClick={() => setResetVoice(false)}
+                    className={choiceClass(resetVoice === false)}
+                  >
+                    {t("library.carryVoice")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={resetVoice === true}
+                    onClick={() => setResetVoice(true)}
+                    className={choiceClass(resetVoice === true)}
+                  >
+                    {t("library.skipVoice")}
+                  </button>
+                </div>
               </div>
-            </div>
-
+            )}
             <div className="mt-4 flex items-center justify-between gap-2 border-t border-amber-500/20 pt-3">
               <button
                 type="button"

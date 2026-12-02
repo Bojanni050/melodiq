@@ -5,6 +5,7 @@ import { mutate } from "swr";
 import { useStudioStore, useWorkspaceStore, DEFAULT_WORKSPACE_ID } from "@/lib/store";
 import { supportsInspiration } from "@/lib/inspiration";
 import type { ReuseScope } from "@/lib/reuse-prompt";
+import { selectClonedVoice } from "@/lib/voice-sync";
 import type { Track, TracksResponse } from "./useTrackManager";
 
 const MUSICGPT_LYRICS_MAX_CHARS = 3000;
@@ -343,10 +344,15 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
       const title = typeof track.title === "string" ? track.title.trim() : "";
       if (title) studio.setTitle(title);
     }
-    // The dialog's voice answer: "reset" wins over the track's own gender.
-    // "Keep" leaves the Studio's selection alone when the track stored none.
-    if (resetVoice) studio.setVocalGender("auto");
-    else if (track.vocalGender === "female" || track.vocalGender === "male") studio.setVocalGender(track.vocalGender);
+    // The dialog's voice answer: "carry over" selects the source track's cloned
+    // voice on the server, exactly like the Voice picker does, so the next
+    // generation sings with it. "Reset" leaves the current selection alone, and
+    // a voice that no longer exists can't be selected.
+    if (!resetVoice && track.voiceId) {
+      void selectClonedVoice(track.voiceId).then((selected) => {
+        if (selected) useStudioStore.getState().setUsePersonaVoice(true);
+      });
+    }
     studio.markStart("reuse");
   }, []);
 
