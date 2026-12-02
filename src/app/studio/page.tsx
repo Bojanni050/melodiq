@@ -132,7 +132,7 @@ export default function StudioPage() {
       const reuseRaw = sessionStorage.getItem("melodiq-reuse-prompt-payload");
       if (reuseRaw) {
         sessionStorage.removeItem("melodiq-reuse-prompt-payload");
-        const payload = JSON.parse(reuseRaw) as { songIdea: string; lyrics: string; title?: string; vocalGender?: "female" | "male"; clearTitle?: boolean };
+        const payload = JSON.parse(reuseRaw) as { songIdea: string; lyrics: string; title?: string; vocalGender?: "female" | "male"; clearTitle?: boolean; resetVocalGender?: boolean };
         const studio = useStudioStore.getState();
         studio.setSongIdea(payload.songIdea);
         studio.setLyrics(payload.lyrics);
@@ -140,7 +140,10 @@ export default function StudioPage() {
         // means the Studio starts with an empty field.
         if (payload.clearTitle) studio.setTitle("");
         else if (typeof payload.title === "string" && payload.title.trim()) studio.setTitle(payload.title.trim());
-        if (payload.vocalGender === "female" || payload.vocalGender === "male") studio.setVocalGender(payload.vocalGender);
+        // The voice answer: "reset" sets vocal gender back to Auto, so the
+        // track's own gender (omitted from the payload) cannot win.
+        if (payload.resetVocalGender) studio.setVocalGender("auto");
+        else if (payload.vocalGender === "female" || payload.vocalGender === "male") studio.setVocalGender(payload.vocalGender);
         studio.markStart("reuse");
       }
     } catch {
@@ -326,10 +329,10 @@ export default function StudioPage() {
 
       {reuseConfirmTrack && (
         <ReuseConfirmDialog
-          onConfirm={({ clearTitle }) => {
+          onConfirm={({ clearTitle, resetVoice }) => {
             const pending = reuseConfirmTrack;
             setReuseConfirmTrack(null);
-            if (pending) applyReusePrompt(pending.track, pending.scope, clearTitle);
+            if (pending) applyReusePrompt(pending.track, pending.scope, clearTitle, resetVoice);
           }}
           onCancel={() => setReuseConfirmTrack(null)}
         />

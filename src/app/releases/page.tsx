@@ -249,14 +249,18 @@ export default function ReleasesPage() {
     player.playTrackFromGesture(standalone);
   }
 
-  function performReusePrompt(track: TrackItem, scope: ReuseScope, clearTitle: boolean) {
-    sessionStorage.setItem("melodiq-reuse-prompt-payload", JSON.stringify(buildReusePayload(track, scope, { clearTitle })));
+  function performReusePrompt(
+    track: TrackItem,
+    scope: ReuseScope,
+    answers: { clearTitle: boolean; resetVoice: boolean }
+  ) {
+    sessionStorage.setItem("melodiq-reuse-prompt-payload", JSON.stringify(buildReusePayload(track, scope, answers)));
     router.push("/studio");
   }
 
   function handleReusePrompt(track: TrackItem, scope: ReuseScope) {
     // Always show the dialog: besides warning about overwriting the Studio,
-    // it asks whether the title should be cleared.
+    // it asks whether the title and the voice should be kept.
     setReuseConfirmTrack({ track, scope });
   }
 
@@ -1015,10 +1019,10 @@ export default function ReleasesPage() {
 
       {reuseConfirmTrack && (
         <ReuseConfirmDialog
-          onConfirm={({ clearTitle }) => {
+          onConfirm={({ clearTitle, resetVoice }) => {
             const pending = reuseConfirmTrack;
             setReuseConfirmTrack(null);
-            if (pending) performReusePrompt(pending.track, pending.scope, clearTitle);
+            if (pending) performReusePrompt(pending.track, pending.scope, { clearTitle, resetVoice });
           }}
           onCancel={() => setReuseConfirmTrack(null)}
         />

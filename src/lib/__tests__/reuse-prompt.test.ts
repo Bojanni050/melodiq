@@ -72,6 +72,27 @@ describe("buildReusePayload", () => {
     expect(buildReusePayload(rich, "both", { clearTitle: false })).not.toHaveProperty("clearTitle");
     expect(buildReusePayload(rich, "both", {})).not.toHaveProperty("clearTitle");
   });
+
+  it("marks the voice for reset and drops the track's gender when the dialog says so", () => {
+    // "Reset voice" means the Studio falls back to Auto, so the track's own
+    // gender must not ride along — otherwise it would win back the selection.
+    const rich = { ...track, title: "Midnight Drive", vocalGender: "female" };
+    const payload = buildReusePayload(rich, "both", { clearTitle: false, resetVoice: true });
+    expect(payload).toEqual({
+      songIdea: track.prompt,
+      lyrics: track.lyrics,
+      title: "Midnight Drive",
+      resetVocalGender: true,
+    });
+    expect(payload).not.toHaveProperty("vocalGender");
+  });
+
+  it("keeps carrying the track's gender when the voice question says 'keep'", () => {
+    const rich = { ...track, vocalGender: "male" };
+    expect(buildReusePayload(rich, "both", { resetVoice: false }).vocalGender).toBe("male");
+    expect(buildReusePayload(rich, "both", { resetVoice: false })).not.toHaveProperty("resetVocalGender");
+    expect(buildReusePayload(rich, "both")).not.toHaveProperty("resetVocalGender");
+  });
 });
 
 describe("REUSE_SCOPE_LABEL", () => {

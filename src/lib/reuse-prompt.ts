@@ -31,11 +31,14 @@ export interface ReusePayload {
   vocalGender?: "female" | "male";
   /** Set when the user chose to clear the Studio title; the Studio then empties it. */
   clearTitle?: boolean;
+  /** Set when the user chose to reset the voice; the Studio then sets vocal gender back to "auto". */
+  resetVocalGender?: boolean;
 }
 
-/** Answer to the Reuse Prompt dialog's title question. */
+/** Answers to the Reuse Prompt dialog's questions. */
 export interface ReuseOptions {
   clearTitle?: boolean;
+  resetVoice?: boolean;
 }
 
 function normalizeReuseVocalGender(value: unknown): "female" | "male" | undefined {
@@ -65,6 +68,11 @@ export const REUSE_SCOPE_LABEL: Record<ReuseScope, string> = {
  * `clearTitle` comes from the Reuse Prompt dialog's title question: the user
  * explicitly asked to start without a title, so it wins over the track's own
  * title and the Studio empties the field.
+ *
+ * `resetVoice` comes from the dialog's voice question: the user asked for the
+ * voice to fall back to "auto", so the track's gender is not carried over and
+ * the Studio resets its selection. "Keep voice" stays the old behaviour — the
+ * track's gender rides along when it has one.
  */
 export function buildReusePayload(
   track: ReuseTrack,
@@ -81,7 +89,11 @@ export function buildReusePayload(
     const title = typeof track.title === "string" ? track.title.trim() : "";
     if (title) payload.title = title;
   }
-  const vocalGender = normalizeReuseVocalGender(track.vocalGender);
-  if (vocalGender) payload.vocalGender = vocalGender;
+  if (options?.resetVoice) {
+    payload.resetVocalGender = true;
+  } else {
+    const vocalGender = normalizeReuseVocalGender(track.vocalGender);
+    if (vocalGender) payload.vocalGender = vocalGender;
+  }
   return payload;
 }

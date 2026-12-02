@@ -327,7 +327,7 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
     }
   }, [getEffectiveLanguage, handleGenerateTitle, fetchTracks, tracksRef, onWorkspaceOpened]);
 
-  const handleReusePrompt = useCallback((track: Track, scope: ReuseScope = "both", clearTitle = false) => {
+  const handleReusePrompt = useCallback((track: Track, scope: ReuseScope = "both", clearTitle = false, resetVoice = false) => {
     const studio = useStudioStore.getState();
     // Clear first, then write, like the previous behaviour did.
     studio.setSongIdea("");
@@ -343,7 +343,10 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
       const title = typeof track.title === "string" ? track.title.trim() : "";
       if (title) studio.setTitle(title);
     }
-    if (track.vocalGender === "female" || track.vocalGender === "male") studio.setVocalGender(track.vocalGender);
+    // The dialog's voice answer: "reset" wins over the track's own gender.
+    // "Keep" leaves the Studio's selection alone when the track stored none.
+    if (resetVoice) studio.setVocalGender("auto");
+    else if (track.vocalGender === "female" || track.vocalGender === "male") studio.setVocalGender(track.vocalGender);
     studio.markStart("reuse");
   }, []);
 

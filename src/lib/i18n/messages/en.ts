@@ -76,6 +76,10 @@ const en = {
     reuseTitleHint: "The Studio title field is emptied, so the reused track's title is not carried over.",
     clearTitle: "Clear title",
     keepTitle: "Keep title",
+    reuseVoiceQuestion: "Reset the voice?",
+    reuseVoiceHint: 'The vocal gender goes back to "Auto", so the reused track\'s voice is not carried over.',
+    resetVoice: "Reset voice",
+    keepVoice: "Keep voice",
     continue: "Continue",
   },
   releases: {

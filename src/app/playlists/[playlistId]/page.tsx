@@ -326,16 +326,20 @@ export default function PlaylistDetailPage() {
     setTracks((current) => current.filter((track) => track.id !== trackId));
   }
 
-  function performReusePrompt(track: TrackItem, scope: ReuseScope, clearTitle: boolean) {
+  function performReusePrompt(
+    track: TrackItem,
+    scope: ReuseScope,
+    answers: { clearTitle: boolean; resetVoice: boolean }
+  ) {
     sessionStorage.setItem(
       "melodiq-reuse-prompt-payload",
-      JSON.stringify(buildReusePayload(track, scope, { clearTitle })),
+      JSON.stringify(buildReusePayload(track, scope, answers)),
     );
     router.push("/studio");
   }
 
   function handleReusePrompt(track: TrackItem, scope: ReuseScope) {
-    // Always show the dialog: it doubles as the title question.
+    // Always show the dialog: it doubles as the title and voice questions.
     setReuseConfirmTrack({ track, scope });
   }
 
@@ -907,10 +911,10 @@ export default function PlaylistDetailPage() {
 
       {reuseConfirmTrack && (
         <ReuseConfirmDialog
-          onConfirm={({ clearTitle }) => {
+          onConfirm={({ clearTitle, resetVoice }) => {
             const pending = reuseConfirmTrack;
             setReuseConfirmTrack(null);
-            if (pending) performReusePrompt(pending.track, pending.scope, clearTitle);
+            if (pending) performReusePrompt(pending.track, pending.scope, { clearTitle, resetVoice });
           }}
           onCancel={() => setReuseConfirmTrack(null)}
         />

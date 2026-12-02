@@ -374,17 +374,21 @@ export default function LibraryPage() {
     [parentWorkspaceNameById, workspaces],
   );
 
-  function performReusePrompt(track: TrackItem, scope: ReuseScope, clearTitle: boolean) {
+  function performReusePrompt(
+    track: TrackItem,
+    scope: ReuseScope,
+    answers: { clearTitle: boolean; resetVoice: boolean }
+  ) {
     sessionStorage.setItem(
       "melodiq-reuse-prompt-payload",
-      JSON.stringify(buildReusePayload(track, scope, { clearTitle }))
+      JSON.stringify(buildReusePayload(track, scope, answers))
     );
     router.push("/studio");
   }
 
   function handleReusePrompt(track: TrackItem, scope: ReuseScope) {
-    // The dialog is shown unconditionally: it also asks the title question,
-    // which matters even when the Studio has no content yet.
+    // The dialog is shown unconditionally: it also asks the title and voice
+    // questions, which matter even when the Studio has no content yet.
     setReuseConfirmTrack({ track, scope });
   }
 
@@ -711,10 +715,10 @@ export default function LibraryPage() {
 
       {reuseConfirmTrack && (
         <ReuseConfirmDialog
-          onConfirm={({ clearTitle }) => {
+          onConfirm={({ clearTitle, resetVoice }) => {
             const pending = reuseConfirmTrack;
             setReuseConfirmTrack(null);
-            if (pending) performReusePrompt(pending.track, pending.scope, clearTitle);
+            if (pending) performReusePrompt(pending.track, pending.scope, { clearTitle, resetVoice });
           }}
           onCancel={() => setReuseConfirmTrack(null)}
         />

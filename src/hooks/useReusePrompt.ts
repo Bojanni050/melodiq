@@ -27,10 +27,14 @@ export function useReusePrompt() {
 
   /** Writes the payload and navigates. Safe to call directly once confirmed. */
   const performReuse = useCallback(
-    (track: ReuseTrack, scope: ReuseScope, clearTitle = false) => {
+    (
+      track: ReuseTrack,
+      scope: ReuseScope,
+      answers: { clearTitle: boolean; resetVoice: boolean }
+    ) => {
       sessionStorage.setItem(
         REUSE_PROMPT_STORAGE_KEY,
-        JSON.stringify(buildReusePayload(track, scope, { clearTitle }))
+        JSON.stringify(buildReusePayload(track, scope, answers))
       );
       router.push("/studio");
     },
@@ -46,30 +50,31 @@ export function useReusePrompt() {
     (
       track: ReuseTrack,
       scope: ReuseScope = "both",
-      options?: { confirm?: (message: string) => boolean; clearTitle?: boolean }
+      options?: { confirm?: (message: string) => boolean; answers?: { clearTitle: boolean; resetVoice: boolean } }
     ) => {
       const { songIdea, lyrics } = useStudioStore.getState();
+      const answers = options?.answers ?? { clearTitle: false, resetVoice: false };
       if (songIdea.trim() || lyrics.trim()) {
         const message = "Dit vervangt de huidige inhoud van de Studio. Doorgaan?";
         if (options?.confirm) {
-          if (options.confirm(message)) performReuse(track, scope, options?.clearTitle);
+          if (options.confirm(message)) performReuse(track, scope, answers);
           return;
         }
         setPendingReuse({ track, scope });
         return;
       }
-      performReuse(track, scope, options?.clearTitle);
+      performReuse(track, scope, answers);
     },
     [performReuse]
   );
 
   /** Call after the user confirms the parked reuse. */
   const confirmPendingReuse = useCallback(
-    (clearTitle = false) => {
+    (answers: { clearTitle: boolean; resetVoice: boolean } = { clearTitle: false, resetVoice: false }) => {
       if (!pendingReuse) return;
       const { track, scope } = pendingReuse;
       setPendingReuse(null);
-      performReuse(track, scope, clearTitle);
+      performReuse(track, scope, answers);
     },
     [pendingReuse, performReuse]
   );

@@ -1,25 +1,45 @@
 "use client";
 
+import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useStudioStore } from "@/lib/store";
 
+export interface ReuseDialogAnswers {
+  /** Answer to the title question — both answers continue the reuse. */
+  clearTitle: boolean;
+  /** Answer to the voice question: reset the Studio's vocal gender to "auto". */
+  resetVoice: boolean;
+}
+
 interface ReuseConfirmDialogProps {
-  /** `clearTitle` is the answer to the title question — both answers continue the reuse. */
-  onConfirm: (options: { clearTitle: boolean }) => void;
+  onConfirm: (answers: ReuseDialogAnswers) => void;
   onCancel: () => void;
 }
 
 /**
- * Shown on every "Reuse Prompt". The title question is always asked: the
- * payload otherwise carries the source track's title into the Studio, and a
- * reused prompt usually means a new song. The overwrite warning only appears
- * when there is actually Studio content to lose.
+ * Shown on every "Reuse Prompt". Two questions are always asked: whether the
+ * title should be cleared (the payload otherwise carries the source track's
+ * title, and a reused prompt usually means a new song) and whether the voice
+ * should be reset (the payload otherwise carries the track's vocal gender).
+ * The overwrite warning only appears when there is actually Studio content to
+ * lose. Both questions have to be answered before the reuse continues, so the
+ * dialog needs no separate confirmation step.
  */
 export default function ReuseConfirmDialog({ onConfirm, onCancel }: ReuseConfirmDialogProps) {
   const t = useT();
   const hasExistingContent = useStudioStore((state) =>
     Boolean(state.songIdea.trim() || state.lyrics.trim())
   );
+  const [clearTitle, setClearTitle] = useState<boolean | null>(null);
+  const [resetVoice, setResetVoice] = useState<boolean | null>(null);
+  const ready = clearTitle !== null && resetVoice !== null;
+
+  const choiceClass = (selected: boolean) =>
+    `inline-flex items-center gap-2 border px-3 py-2 text-sm font-medium transition ${
+      selected
+        ? "border-amber-500/40 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25"
+        : "border-line bg-transparent text-ink-muted hover:bg-white/5 hover:text-ink"
+    }`;
 
   return (
     <div
@@ -38,31 +58,68 @@ export default function ReuseConfirmDialog({ onConfirm, onCancel }: ReuseConfirm
             {hasExistingContent && (
               <p className="text-sm text-amber-100">{t("library.reuseConfirmMessage")}</p>
             )}
-            <p className={`text-sm font-medium text-amber-100 ${hasExistingContent ? "mt-3" : ""}`}>
-              {t("library.reuseTitleQuestion")}
-            </p>
-            <p className="mt-1 text-xs text-amber-100/70">{t("library.reuseTitleHint")}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onConfirm({ clearTitle: true })}
-                className="inline-flex items-center gap-2  border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-sm font-medium text-amber-100 transition hover:bg-amber-500/25"
-              >
-                {t("library.clearTitle")}
-              </button>
-              <button
-                type="button"
-                onClick={() => onConfirm({ clearTitle: false })}
-                className="inline-flex items-center gap-2  border border-line bg-transparent px-3 py-2 text-sm font-medium text-ink-muted transition hover:bg-white/5 hover:text-ink"
-              >
-                {t("library.keepTitle")}
-              </button>
+
+            <div className={hasExistingContent ? "mt-3" : ""}>
+              <p className="text-sm font-medium text-amber-100">{t("library.reuseTitleQuestion")}</p>
+              <p className="mt-1 text-xs text-amber-100/70">{t("library.reuseTitleHint")}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={clearTitle === true}
+                  onClick={() => setClearTitle(true)}
+                  className={choiceClass(clearTitle === true)}
+                >
+                  {t("library.clearTitle")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={clearTitle === false}
+                  onClick={() => setClearTitle(false)}
+                  className={choiceClass(clearTitle === false)}
+                >
+                  {t("library.keepTitle")}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 border-t border-amber-500/20 pt-3">
+              <p className="text-sm font-medium text-amber-100">{t("library.reuseVoiceQuestion")}</p>
+              <p className="mt-1 text-xs text-amber-100/70">{t("library.reuseVoiceHint")}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={resetVoice === true}
+                  onClick={() => setResetVoice(true)}
+                  className={choiceClass(resetVoice === true)}
+                >
+                  {t("library.resetVoice")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={resetVoice === false}
+                  onClick={() => setResetVoice(false)}
+                  className={choiceClass(resetVoice === false)}
+                >
+                  {t("library.keepVoice")}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-amber-500/20 pt-3">
               <button
                 type="button"
                 onClick={onCancel}
-                className="ml-auto px-2 py-2 text-xs font-medium text-ink-dim transition hover:text-ink-muted"
+                className="px-2 py-2 text-xs font-medium text-ink-dim transition hover:text-ink-muted"
               >
                 {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => onConfirm({ clearTitle: clearTitle === true, resetVoice: resetVoice === true })}
+                className="inline-flex items-center gap-2 border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-sm font-medium text-amber-100 transition hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {t("library.continue")}
               </button>
             </div>
           </div>

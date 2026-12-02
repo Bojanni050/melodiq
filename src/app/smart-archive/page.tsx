@@ -541,8 +541,12 @@ export default function SmartArchivePage() {
   // entirely, and because the menu entry was rendered unconditionally the
   // button existed but did nothing — hence "it doesn't work from Smart Archive".
   // The dialog always opens, because it also asks the title question.
-  function performReusePrompt(track: TrackItem, scope: ReuseScope, clearTitle: boolean) {
-    sessionStorage.setItem("melodiq-reuse-prompt-payload", JSON.stringify(buildReusePayload(track, scope, { clearTitle })));
+  function performReusePrompt(
+    track: TrackItem,
+    scope: ReuseScope,
+    answers: { clearTitle: boolean; resetVoice: boolean }
+  ) {
+    sessionStorage.setItem("melodiq-reuse-prompt-payload", JSON.stringify(buildReusePayload(track, scope, answers)));
     router.push("/studio");
   }
 
@@ -1160,10 +1164,10 @@ export default function SmartArchivePage() {
 
       {reuseConfirmTrack && (
         <ReuseConfirmDialog
-          onConfirm={({ clearTitle }) => {
+          onConfirm={({ clearTitle, resetVoice }) => {
             const pending = reuseConfirmTrack;
             setReuseConfirmTrack(null);
-            if (pending) performReusePrompt(pending.track, pending.scope, clearTitle);
+            if (pending) performReusePrompt(pending.track, pending.scope, { clearTitle, resetVoice });
           }}
           onCancel={() => setReuseConfirmTrack(null)}
         />

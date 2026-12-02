@@ -79,6 +79,10 @@ const nl: typeof en = {
     reuseTitleHint: "Het titelveld in de Studio wordt leeggemaakt; de titel van de track wordt dus niet overgenomen.",
     clearTitle: "Titel wissen",
     keepTitle: "Titel behouden",
+    reuseVoiceQuestion: "Stem resetten?",
+    reuseVoiceHint: 'De stemkeuze gaat terug naar "Auto"; de zangstem van de track wordt dus niet overgenomen.',
+    resetVoice: "Stem resetten",
+    keepVoice: "Stem behouden",
     continue: "Doorgaan",
   },
   releases: {
