@@ -159,6 +159,10 @@ const LANGUAGE_NAMES: Record<string, string> = {
 };
 
 type Weighted = { value: number; weight: number };
+type TagValue = { value: string; weight: number };
+type TagCount = TagValue & { count: number };
+/** One track's values for a list trait: a track can carry several tags. */
+type TagGroup = TagValue[];
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -230,7 +234,7 @@ function weightedStats(samples: Weighted[]): { mean: number; spread: number; wei
 }
 
 /** Longest + strongest label list, e.g. genres or atmospheres. */
-function weightedCounts(entries: { value: string; weight: number }[]): { value: string; weight: number; count: number }[] {
+function weightedCounts(entries: TagValue[]): TagCount[] {
   const buckets = new Map<string, { value: string; weight: number; count: number }>();
   for (const entry of entries) {
     const key = entry.value.trim().toLowerCase();
@@ -252,27 +256,39 @@ function listTrait(options: {
   key: string;
   category: DnaCategory;
   label: string;
-  values: { value: string; weight: number }[];
+  /** One group per track: a track can carry several values for one list. */
+  values: TagGroup[];
   limit: number;
-  /**
-   * Tracks that carried at least one value — not the number of values. Counting
-   * tags made "2314 tracks" appear under a 500-track sample, because one track
-   * can carry several genres.
-   */
-  sourceCount: number;
   /** Display form of a tag; grouping still uses the lowercased value. */
   displayValue?: (value: string) => string;
 }): DnaTrait | null {
-  const ranked = weightedCounts(options.values);
+  const perTrack = options.values
+    .map((group) => group.filter((entry) => entry.value.trim().length > 0 && entry.weight > 0))
+    .filter((group) => group.length > 0);
+  const ranked = weightedCounts(perTrack.flat());
   if (ranked.length === 0) return null;
 
   const top = ranked.slice(0, options.limit);
   const labels = top.map((item) => (options.displayValue ? options.displayValue(item.value) : item.value));
-  const totalWeight = ranked.reduce((sum, item) => sum + item.weight, 0);
-  const sourceCount = options.sourceCount;
-  // A single dominant tag is more meaningful than a scattering of one-offs, so
-  // the top tag's share of the weight drives agreement.
-  const agreement = totalWeight > 0 ? top[0].weight / totalWeight : 0;
+  const topValue = ranked[0].value;
+
+  // Agreement is the share of *tracks* carrying the top tag, not the share of
+  // tags. Counting tags capped a catalogue where every track has three genres
+  // at 33%, so a perfectly consistent list could never clear the hint bar.
+  let totalWeight = 0;
+  let topWeight = 0;
+  for (const group of perTrack) {
+    const weight = group[0].weight;
+    totalWeight += weight;
+    if (group.some((entry) => entry.value.trim().toLowerCase() === topValue)) topWeight += weight;
+  }
+
+  const sourceCount = perTrack.length;
+  const agreement = totalWeight > 0 ? topWeight / totalWeight : 0;
+  const tagWeight = perTrack.reduce(
+    (sum, group) => sum + group.reduce((inner, entry) => inner + entry.weight, 0),
+    0,
+  );
 
   return {
     key: options.key,
@@ -285,7 +301,7 @@ function listTrait(options: {
     display: labels.join(", "),
     confidence: round1(clamp01(coverage(sourceCount) * Math.max(0.35, agreement)) * 100) / 100,
     sourceCount,
-    weight: round1(totalWeight),
+    weight: round1(tagWeight),
   };
 }
 
@@ -428,8 +444,7 @@ function ownVoiceTrait(voice: DnaVoiceProfile | null): DnaTrait | null {
  * inventing a favourite.
  */
 function favoriteVoicesTrait(
-  usage: { value: string; weight: number }[],
-  tracksWithVoice: number,
+  usage: TagGroup[],
   voice: DnaVoiceProfile | null,
 ): DnaTrait | null {
   const library = voice?.voices ?? [];
@@ -442,7 +457,6 @@ function favoriteVoicesTrait(
       label: "Favorite voices",
       values: usage,
       limit: 3,
-      sourceCount: tracksWithVoice,
       displayValue: (id) => names.get(id) ?? "Cloned voice",
     });
   }
@@ -742,40 +756,31 @@ export function buildDnaProfile(
   const energyValues: Weighted[] = [];
   const energyArcValues: { value: string; weight: number }[] = [];
   const hookValues: Weighted[] = [];
-  const instrumentValues: { value: string; weight: number }[] = [];
+  const instrumentValues: TagGroup[] = [];
   const spectrumValues: Record<SpectrumKey, Weighted[]> = {
     rap_melodic: [],
     intimate_open: [],
     minimal_dense: [],
     electronic_organic: [],
   };
-  const atmosphereValues: { value: string; weight: number }[] = [];
-  const genreValues: { value: string; weight: number }[] = [];
-  const engineValues: { value: string; weight: number }[] = [];
+  const atmosphereValues: TagGroup[] = [];
+  const genreValues: TagGroup[] = [];
+  const engineValues: TagGroup[] = [];
   const instrumentalValues: Weighted[] = [];
   const productionValues: Weighted[] = [];
   const genderValues: { value: string; weight: number }[] = [];
   const ownVoiceValues: Weighted[] = [];
-  const voiceUsageValues: { value: string; weight: number }[] = [];
+  const voiceUsageValues: TagGroup[] = [];
   const vocalScoreValues: Weighted[] = [];
   const lengthValues: Weighted[] = [];
   const compositionValues: Weighted[] = [];
   const languageValues: { value: string; weight: number }[] = [];
   const lyricWordValues: Weighted[] = [];
   const lyricScoreValues: Weighted[] = [];
-  const lovedGenreValues: { value: string; weight: number }[] = [];
-  const avoidedGenreValues: { value: string; weight: number }[] = [];
+  const lovedGenreValues: TagGroup[] = [];
+  const avoidedGenreValues: TagGroup[] = [];
   const loveRateValues: Weighted[] = [];
   const overallValues: Weighted[] = [];
-
-  // List traits report tracks, not tags, so they need their own counters: one
-  // track can add several genres and would otherwise inflate the caption.
-  let atmosphereTracks = 0;
-  let genreTracks = 0;
-  let engineTracks = 0;
-  let instrumentTracks = 0;
-  let lovedGenreTracks = 0;
-  let avoidedGenreTracks = 0;
 
   for (const { track, weight } of weighted) {
     const audio = track.audioDna;
@@ -818,28 +823,19 @@ export function buildDnaProfile(
       spectrumValues[key as SpectrumKey].push({ value: score, weight });
     }
     if (audio?.atmosphereTags?.length) {
-      atmosphereTracks += 1;
-      for (const tag of audio.atmosphereTags) {
-        atmosphereValues.push({ value: tag, weight });
-      }
+      atmosphereValues.push(audio.atmosphereTags.map((tag) => ({ value: tag, weight })));
     }
     if (audio?.lyricsScore != null) {
       lyricScoreValues.push({ value: audio.lyricsScore, weight });
     }
 
     if (genres.length > 0) {
-      genreTracks += 1;
-      for (const genre of genres) {
-        genreValues.push({ value: genre, weight });
-      }
+      genreValues.push(genres.map((genre) => ({ value: genre, weight })));
     }
 
     const instruments = detectInstruments(track.prompt);
     if (instruments.length > 0) {
-      instrumentTracks += 1;
-      for (const instrument of instruments) {
-        instrumentValues.push({ value: instrument, weight });
-      }
+      instrumentValues.push(instruments.map((instrument) => ({ value: instrument, weight })));
     }
 
     // Uploaded audio has no engine of its own, so it would answer "what do you
@@ -847,8 +843,7 @@ export function buildDnaProfile(
     // normalised to their display names ("poyo" is Suno) to match the Studio.
     const engine = track.provider?.trim().toLowerCase();
     if (engine && engine !== "upload") {
-      engineTracks += 1;
-      engineValues.push({ value: PROVIDER_LABELS[engine] ?? capitalise(engine), weight });
+      engineValues.push([{ value: PROVIDER_LABELS[engine] ?? capitalise(engine), weight }]);
     }
 
     // Shares are plain counts: weighting them by rating/plays would make
@@ -881,7 +876,7 @@ export function buildDnaProfile(
     // Which voice actually sang it. Weighted like everything else, so a voice
     // used on tracks the user loved outranks one used on throwaways.
     if (!track.instrumental && track.voiceId) {
-      voiceUsageValues.push({ value: track.voiceId, weight });
+      voiceUsageValues.push([{ value: track.voiceId, weight }]);
     }
 
     if (track.duration != null && track.duration > 0) {
@@ -901,21 +896,16 @@ export function buildDnaProfile(
       if (track.rating === "up") {
         loveRateValues.push({ value: 1, weight: 1 });
         if (genres.length > 0) {
-          lovedGenreTracks += 1;
-          for (const genre of genres) lovedGenreValues.push({ value: genre, weight });
+          lovedGenreValues.push(genres.map((genre) => ({ value: genre, weight })));
         }
       } else {
         loveRateValues.push({ value: 0, weight: 1 });
         if (genres.length > 0) {
-          avoidedGenreTracks += 1;
-          for (const genre of genres) avoidedGenreValues.push({ value: genre, weight });
+          avoidedGenreValues.push(genres.map((genre) => ({ value: genre, weight })));
         }
       }
     }
   }
-
-  // Tracks that named a voice, not the number of voices, for the card caption.
-  const voiceTracks = voiceUsageValues.filter((entry) => entry.weight > 0).length;
 
   const traits: (DnaTrait | null)[] = [
     // ── Sound ────────────────────────────────────────────────────────────────
@@ -966,7 +956,6 @@ export function buildDnaProfile(
       label: "Atmospheres",
       values: atmosphereValues,
       limit: 3,
-      sourceCount: atmosphereTracks,
     }),
     listTrait({
       key: "genres",
@@ -974,7 +963,6 @@ export function buildDnaProfile(
       label: "Genres",
       values: genreValues,
       limit: 3,
-      sourceCount: genreTracks,
     }),
     listTrait({
       key: "signature_instruments",
@@ -982,7 +970,6 @@ export function buildDnaProfile(
       label: "Signature instruments",
       values: instrumentValues,
       limit: 3,
-      sourceCount: instrumentTracks,
       displayValue: instrumentDisplay,
     }),
     listTrait({
@@ -991,7 +978,6 @@ export function buildDnaProfile(
       label: "Preferred engine",
       values: engineValues,
       limit: 3,
-      sourceCount: engineTracks,
       displayValue: engineDisplay,
     }),
     ratioTrait({
@@ -1025,7 +1011,7 @@ export function buildDnaProfile(
       values: ownVoiceValues,
       display: (ratio) => `${Math.round(ratio * 100)}% with your cloned voice`,
     }) ?? ownVoiceTrait(options.voice ?? null),
-    favoriteVoicesTrait(voiceUsageValues, voiceTracks, options.voice ?? null),
+    favoriteVoicesTrait(voiceUsageValues, options.voice ?? null),
     numericTrait({
       key: "vocal_score",
       category: "voice",
@@ -1108,7 +1094,6 @@ export function buildDnaProfile(
       label: "Genres you love",
       values: lovedGenreValues,
       limit: 3,
-      sourceCount: lovedGenreTracks,
     }),
     listTrait({
       key: "avoided_genres",
@@ -1116,7 +1101,6 @@ export function buildDnaProfile(
       label: "Genres you skip",
       values: avoidedGenreValues,
       limit: 3,
-      sourceCount: avoidedGenreTracks,
     }),
     ratioTrait({
       key: "love_rate",

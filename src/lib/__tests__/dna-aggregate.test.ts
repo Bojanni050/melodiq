@@ -142,6 +142,25 @@ describe("buildDnaProfile", () => {
     expect(trait(result, "atmospheres")?.sourceCount).toBe(1);
   });
 
+  it("measures agreement over tracks, so a multi-tag catalogue can still be sure", () => {
+    const audio = makeTrack().audioDna!;
+    const result = buildDnaProfile(
+      Array.from({ length: 6 }, () =>
+        makeTrack({
+          prompt: "synthpop",
+          audioDna: { ...audio, atmosphereTags: ["warm", "nostalgic", "dreamy"] },
+        }),
+      ),
+      { now },
+    );
+
+    // The top tag sits in every track, so agreement is 100% even though it is
+    // only a third of all tags. Counting tags capped this at 33% and kept the
+    // trait out of the prompt hint forever.
+    expect(trait(result, "atmospheres")?.valueNumber).toBe(100);
+    expect(trait(result, "atmospheres")!.confidence).toBeGreaterThanOrEqual(0.35);
+  });
+
   it("derives loved and skipped genres from explicit ratings", () => {
     const result = buildDnaProfile(
       [
