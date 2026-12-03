@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { clonedVoices, tracks } from "@/db/schema";
+import { clonedVoices, dnaModels, tracks } from "@/db/schema";
 import { requireAuth } from "@/lib/require-auth";
 import { createApimartCover } from "@/lib/providers/apimart";
 import { apimartAudioIndexForJobId } from "@/lib/apimart-wav";
@@ -17,7 +17,9 @@ import { logApi } from "@/lib/logger";
  * other generation.
  *
  * The words default to the source track's lyrics — a cover with new lyrics is
- * just a new song — but the caller may send its own.
+ * just a new song — but the caller may send its own. The singer is optional: a
+ * cloned voice (`personaId`) or one of the user's DNA models (`dnaModelId`),
+ * never both, because APIMart rejects the two together.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const startedAt = Date.now();
@@ -91,6 +93,36 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     verifiedVoiceName = ownedVoice.name?.trim() || null;
   }
 
+  // A DNA model sings instead of the persona, and APIMart rejects the two
+  // together, so this is a choice rather than an addition. The row id is what
+  // the tracks point at; the APIMart model id is what the request needs.
+  const requestedDnaModelId = typeof body?.dnaModelId === "string" ? body.dnaModelId.trim() : "";
+  let verifiedDnaModelId: string | undefined;
+  let verifiedDnaModelRowId: string | null = null;
+  if (requestedDnaModelId) {
+    if (verifiedPersonaId) {
+      return NextResponse.json(
+        { error: "A DNA model and a cloned voice cannot both sing a cover — pick one" },
+        { status: 400 }
+      );
+    }
+    const [ownedModel] = await db
+      .select({ id: dnaModels.id, modelId: dnaModels.modelId })
+      .from(dnaModels)
+      .where(
+        and(
+          eq(dnaModels.userId, auth.userId),
+          eq(dnaModels.id, requestedDnaModelId),
+          eq(dnaModels.status, "completed")
+        )
+      );
+    if (!ownedModel?.modelId) {
+      return NextResponse.json({ error: "That DNA model is not ready yet" }, { status: 400 });
+    }
+    verifiedDnaModelId = ownedModel.modelId;
+    verifiedDnaModelRowId = ownedModel.id;
+  }
+
   // Always false past the guard above; kept as a name so the row values below
   // read the same as in the studio generation paths.
   const instrumental = false;
@@ -105,6 +137,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       lyrics: instrumental ? undefined : lyrics,
       title: baseTitle,
       personaId: verifiedPersonaId,
+      customModelId: verifiedDnaModelId,
       negativeTags: typeof body?.negativeTags === "string" ? body.negativeTags : undefined,
       vocalGender: track.vocalGender === "male" ? "Male" : track.vocalGender === "female" ? "Female" : undefined,
     });
@@ -112,10 +145,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Both takes answer "which voice sang this" the way a normal generation
     // does, so the DNA ranking and the library chip keep working.
     const voiceFields = {
-      ownVoice: instrumental ? null : Boolean(verifiedPersonaId),
+      ownVoice: instrumental ? null : Boolean(verifiedPersonaId || verifiedDnaModelId),
       voiceId: instrumental ? null : verifiedVoiceId,
       voiceName: instrumental ? null : verifiedVoiceName,
     };
+    const modelFields = { dnaModelId: verifiedDnaModelRowId };
     const shared = {
       userId: auth.userId,
       workspaceId: track.workspaceId,
@@ -130,6 +164,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       vocalGender: track.vocalGender,
       status: "generating" as const,
       ...voiceFields,
+      ...modelFields,
     };
 
     const [first, second] = await Promise.all([
@@ -155,6 +190,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         tags,
         title: baseTitle,
         personaId: verifiedPersonaId,
+        dnaModelId: verifiedDnaModelRowId,
         lyrics: lyrics ? `${lyrics.length} chars` : null,
       }),
       response: JSON.stringify({ status: "generating", taskId: result.taskId }),

@@ -12,6 +12,11 @@
  * here — the style comes from the user, the words come from the source track.
  * Inspiration mode would need `gpt_description` and lets the model improvise,
  * which is not a cover.
+ *
+ * The singer is optional and comes in two mutually exclusive forms: a
+ * `persona_id` (a cloned voice) or a `custom_model_id` (one of the user's DNA
+ * models). A custom model replaces `version` as well, so both are dropped
+ * whenever a model is given.
  */
 
 const VERSIONS = ["v6", "v6-wild", "v6-mini"] as const;
@@ -39,6 +44,11 @@ export interface ApimartCoverParams {
   title?: string;
   /** Cloned voice to sing the cover. Mutually exclusive with a custom model. */
   personaId?: string;
+  /**
+   * APIMart custom model ("DNA model") to sing the cover. Replaces both
+   * `version` and `persona_id` — the endpoint rejects those next to it.
+   */
+  customModelId?: string;
   negativeTags?: string;
   vocalGender?: "Male" | "Female";
   styleWeight?: number;
@@ -48,13 +58,18 @@ export interface ApimartCoverParams {
 }
 
 export function buildApimartCoverBody(params: ApimartCoverParams): Record<string, unknown> {
+  const customModelId = params.customModelId?.trim();
   const body: Record<string, unknown> = {
     model: "suno",
     task_id: params.taskId,
     audio_index: params.audioIndex ?? 1,
-    version: params.version ?? "v6",
     tags: params.tags.trim(),
   };
+
+  // A custom model carries its own version, so `version` must not be sent
+  // alongside it. Without one the request needs the version it should render
+  // with, which is the only place the caller has a say in it.
+  if (!customModelId) body.version = params.version ?? "v6";
 
   const lyrics = params.lyrics?.trim();
   if (lyrics) body.prompt = lyrics;
@@ -65,8 +80,11 @@ export function buildApimartCoverBody(params: ApimartCoverParams): Record<string
   const negativeTags = params.negativeTags?.trim();
   if (negativeTags) body.negative_tags = negativeTags;
 
+  // Same mutual exclusion as the generation endpoint: a DNA model is the
+  // voice, a persona is the voice, never both.
   const personaId = params.personaId?.trim();
-  if (personaId) body.persona_id = personaId;
+  if (personaId && !customModelId) body.persona_id = personaId;
+  if (customModelId) body.custom_model_id = customModelId;
 
   if (params.vocalGender === "Male" || params.vocalGender === "Female") {
     body.vocal_gender = params.vocalGender;

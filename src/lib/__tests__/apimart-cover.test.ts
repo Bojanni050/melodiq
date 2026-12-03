@@ -68,6 +68,37 @@ describe("buildApimartCoverBody", () => {
     });
     expect(body).toMatchObject({ style_weight: 1, weirdness: 0, audio_weight: 0.46 });
   });
+
+  it("sends a DNA model instead of the version", () => {
+    const body = buildApimartCoverBody({
+      taskId: "task_source",
+      tags: "jazz",
+      customModelId: " model_42 ",
+    });
+    expect(body).toHaveProperty("custom_model_id", "model_42");
+    // APIMart rejects custom_model_id next to version and persona_id.
+    expect(body).not.toHaveProperty("version");
+    expect(body).not.toHaveProperty("persona_id");
+  });
+
+  it("drops the version and persona even when the caller sends them with a model", () => {
+    const body = buildApimartCoverBody({
+      taskId: "task_source",
+      tags: "jazz",
+      version: "v6-wild",
+      personaId: "persona_1",
+      customModelId: "model_42",
+    });
+    expect(body).toHaveProperty("custom_model_id", "model_42");
+    expect(body).not.toHaveProperty("version");
+    expect(body).not.toHaveProperty("persona_id");
+  });
+
+  it("ignores a blank model id", () => {
+    const body = buildApimartCoverBody({ taskId: "task_source", tags: "jazz", customModelId: "  " });
+    expect(body).not.toHaveProperty("custom_model_id");
+    expect(body).toHaveProperty("version", "v6");
+  });
 });
 
 describe("isApimartCoverVersion", () => {

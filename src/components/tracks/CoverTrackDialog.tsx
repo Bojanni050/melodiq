@@ -20,10 +20,22 @@ interface CoverVoiceOption {
   status: string;
 }
 
+interface CoverDnaModelOption {
+  id: string;
+  name: string | null;
+  modelId: string | null;
+  status: string;
+}
+
 type Phase = "form" | "starting" | "done" | "error";
 
 const MAX_TAGS_LENGTH = 200;
 const MAX_LYRICS_LENGTH = 5000;
+// Encoded "who sings this": empty means nobody in particular. One control
+// instead of two keeps APIMart's mutual exclusion out of the user's way.
+const SINGER_NONE = "";
+const SINGER_VOICE_PREFIX = "voice:";
+const SINGER_DNA_PREFIX = "dna:";
 
 interface CoverTrackDialogProps {
   isOpen: boolean;
@@ -43,14 +55,16 @@ interface CoverTrackDialogProps {
  *
  * A cloned voice can sing the cover; APIMart's cover endpoint accepts a
  * `persona_id` in custom mode, which is exactly the combination the inspiration
- * endpoint cannot do.
+ * endpoint cannot do. A DNA model can sing it instead (`custom_model_id`), and
+ * because APIMart rejects both at once the two are a single Singer choice here.
  */
 export default function CoverTrackDialog({ isOpen, onClose, track, onStarted }: CoverTrackDialogProps) {
   const [phase, setPhase] = useState<Phase>("form");
   const [tags, setTags] = useState("");
   const [lyrics, setLyrics] = useState("");
-  const [personaId, setPersonaId] = useState("");
+  const [singer, setSinger] = useState<string>(SINGER_NONE);
   const [voices, setVoices] = useState<CoverVoiceOption[]>([]);
+  const [dnaModelOptions, setDnaModelOptions] = useState<CoverDnaModelOption[]>([]);
   const [error, setError] = useState<string | null>(null);
   const tagsInputRef = useRef<HTMLInputElement>(null);
   // The form resets once per opening, not on every re-render.
@@ -62,24 +76,38 @@ export default function CoverTrackDialog({ isOpen, onClose, track, onStarted }: 
     openedForRef.current = track.id;
     setTags("");
     setLyrics(track.lyrics ?? "");
-    setPersonaId("");
+    setSinger(SINGER_NONE);
     setError(null);
     setPhase("form");
     tagsInputRef.current?.focus();
 
-    // Only completed personas can sing; a pending clone has no persona_id yet.
+    // Only completed personas and models can sing; a pending clone has no
+    // persona_id yet and a model still training has no model_id.
     let cancelled = false;
-    fetch("/api/voice")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.voices) return;
+    Promise.all([
+      fetch("/api/voice")
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetch("/api/dna-model")
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ]).then(([voiceData, modelData]) => {
+      if (cancelled) return;
+      if (voiceData?.voices) {
         setVoices(
-          (data.voices as CoverVoiceOption[]).filter((voice) => voice.status === "completed" && voice.personaId)
+          (voiceData.voices as CoverVoiceOption[]).filter(
+            (voice) => voice.status === "completed" && voice.personaId
+          )
         );
-      })
-      .catch(() => {
-        // No voice list is not an error: the cover works without one.
-      });
+      }
+      if (modelData?.models) {
+        setDnaModelOptions(
+          (modelData.models as CoverDnaModelOption[]).filter(
+            (model) => model.status === "completed" && model.modelId
+          )
+        );
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -92,6 +120,13 @@ export default function CoverTrackDialog({ isOpen, onClose, track, onStarted }: 
       return;
     }
 
+    const personaId = singer.startsWith(SINGER_VOICE_PREFIX)
+      ? singer.slice(SINGER_VOICE_PREFIX.length)
+      : "";
+    const dnaModelId = singer.startsWith(SINGER_DNA_PREFIX)
+      ? singer.slice(SINGER_DNA_PREFIX.length)
+      : "";
+
     setPhase("starting");
     setError(null);
 
@@ -103,6 +138,7 @@ export default function CoverTrackDialog({ isOpen, onClose, track, onStarted }: 
           tags: trimmedTags,
           lyrics: lyrics.trim(),
           personaId: personaId || undefined,
+          dnaModelId: dnaModelId || undefined,
         }),
       });
       const data = await res.json();
@@ -117,7 +153,7 @@ export default function CoverTrackDialog({ isOpen, onClose, track, onStarted }: 
       setError("Could not start the cover");
       setPhase("error");
     }
-  }, [lyrics, onStarted, personaId, tags, track.id]);
+  }, [lyrics, onStarted, singer, tags, track.id]);
 
   const handleClose = useCallback(() => {
     openedForRef.current = null;
@@ -174,20 +210,33 @@ export default function CoverTrackDialog({ isOpen, onClose, track, onStarted }: 
               />
             </label>
 
-            {voices.length > 0 && (
+            {(voices.length > 0 || dnaModelOptions.length > 0) && (
               <label className="mt-3 block text-xs font-medium text-ink-dim">
-                Voice
+                Singer
                 <select
-                  value={personaId}
-                  onChange={(e) => setPersonaId(e.target.value)}
+                  value={singer}
+                  onChange={(e) => setSinger(e.target.value)}
                   className={fieldClass}
                 >
-                  <option value="">No cloned voice</option>
-                  {voices.map((voice) => (
-                    <option key={voice.id} value={voice.personaId ?? ""}>
-                      {voice.name?.trim() || "Untitled voice"}
-                    </option>
-                  ))}
+                  <option value={SINGER_NONE}>Default voice for this style</option>
+                  {voices.length > 0 && (
+                    <optgroup label="Cloned voices">
+                      {voices.map((voice) => (
+                        <option key={voice.id} value={`${SINGER_VOICE_PREFIX}${voice.personaId ?? ""}`}>
+                          {voice.name?.trim() || "Untitled voice"}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {dnaModelOptions.length > 0 && (
+                    <optgroup label="DNA models">
+                      {dnaModelOptions.map((model) => (
+                        <option key={model.id} value={`${SINGER_DNA_PREFIX}${model.id}`}>
+                          {model.name?.trim() || "Untitled model"}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </label>
             )}
