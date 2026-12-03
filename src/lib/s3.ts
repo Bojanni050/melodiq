@@ -158,3 +158,54 @@ export async function deleteFromS3(key: string) {
     Key: key,
   }));
 }
+
+export interface S3ObjectInfo {
+  key: string;
+  size: number;
+  lastModified: Date | null;
+}
+
+/**
+ * Lists every object under a prefix. Only the cleanup scripts need this, so it
+ * lives beside the rest of the storage plumbing rather than in its own module.
+ * Paginates on the continuation token because a bucket listing is capped at
+ * 1000 keys per call.
+ */
+export async function listS3Objects(prefix: string): Promise<S3ObjectInfo[]> {
+  const { endpoint, region, accessKey, secretKey, bucket } = await getS3Config();
+
+  const s3 = new S3({
+    endpoint: endpoint || undefined,
+    region,
+    credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
+    forcePathStyle: true,
+    requestHandler: new NodeHttpHandler({
+      httpsAgent: new https.Agent({ rejectUnauthorized: false }),
+    }),
+  });
+
+  const { ListObjectsV2Command } = await import("@aws-sdk/client-s3");
+  const objects: S3ObjectInfo[] = [];
+  let token: string | undefined;
+
+  do {
+    const page = await s3.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: prefix,
+        ContinuationToken: token,
+      })
+    );
+    for (const item of page.Contents ?? []) {
+      if (!item.Key) continue;
+      objects.push({
+        key: item.Key,
+        size: item.Size ?? 0,
+        lastModified: item.LastModified ?? null,
+      });
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+
+  return objects;
+}

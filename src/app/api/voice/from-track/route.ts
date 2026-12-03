@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { clonedVoices, tracks } from "@/db/schema";
+import { clonedVoices, tracks, trackAlignments } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/require-auth";
-import { uploadToS3, getPresignedUrl, downloadFromS3 } from "@/lib/s3";
+import { uploadToS3, getPresignedUrl, downloadFromS3, deleteFromS3 } from "@/lib/s3";
 import { createApimartVoice, createApimartPersona } from "@/lib/providers/apimart";
 import { resolveDnaAudioSource } from "@/lib/dna-audio-source";
 import { extractAudioDuration } from "@/lib/audio-duration";
 import { transcodeToMp3 } from "@/lib/transcode";
 import { logApi } from "@/lib/logger";
 import { apimartAudioIndexForJobId } from "@/lib/apimart-lyrics";
+import {
+  VOICE_CLIP_MAX_SECONDS,
+  VOICE_CLIP_MIN_SECONDS,
+  firstSungLineStart,
+  voiceClipWindow,
+} from "@/lib/voice-clip";
 
 // APIMart only accepts MP3/WAV sample URLs, so whatever source the track has
 // is resolved to MP3 first and parked on S3 under a stable key. The presigned
@@ -19,10 +25,8 @@ const PUBLIC_URL_TTL_SECONDS = 7 * 24 * 60 * 60;
 // APIMart only analyses a bounded window of the source track, and the
 // createVoice endpoint hard-refuses anything outside 10–240 seconds — a plain
 // 4-minute song is already too long, and that error only shows up after the
-// upload. Clipping to a 2-minute window on the vocals keeps both routes inside
-// the limit and cuts the instrumental stretches APIMart has to analyse.
-const VOICE_CLIP_MIN_SECONDS = 10;
-const VOICE_CLIP_MAX_SECONDS = 120;
+// upload. Clipping to a 2-minute window keeps both routes inside the limit and
+// cuts the instrumental stretches APIMart has to analyse. See lib/voice-clip.ts.
 
 // The persona endpoint requires a name and has no documented limits for the
 // descriptors, so the route is the place that keeps them sane. Trimming to
@@ -36,6 +40,27 @@ function optionalText(value: unknown, maxLength: number): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   return trimmed.slice(0, maxLength);
+}
+
+/**
+ * Reads the time-coded lyrics of the track and returns the start of its first
+ * sung line, or null when the track has no finished alignment. The alignment
+ * lives in its own table so the source lyrics stay untouched.
+ */
+async function resolveVocalStartSeconds(trackId: string, userId: string): Promise<number | null> {
+  const [row] = await db
+    .select({ tcl: trackAlignments.tcl })
+    .from(trackAlignments)
+    .where(
+      and(
+        eq(trackAlignments.trackId, trackId),
+        eq(trackAlignments.userId, userId),
+        eq(trackAlignments.status, "done")
+      )
+    )
+    .limit(1);
+
+  return firstSungLineStart(row?.tcl ?? null);
 }
 
 /**
@@ -88,6 +113,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // Read once: both routes below want the same "where do the vocals start".
+    const vocalStart = await resolveVocalStartSeconds(track.id, userId);
+
     // The persona route is the documented one and returns a stable persona id,
     // so it wins whenever APIMart still knows the generation that made this
     // track. `job_id` holds the generation task id, optionally suffixed with
@@ -108,6 +136,8 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      const window = duration > 0 ? voiceClipWindow(vocalStart, duration) : null;
+
       const genResult = await createApimartPersona({
         taskId: generationTaskId,
         audioIndex,
@@ -116,9 +146,9 @@ export async function POST(request: NextRequest) {
         name: requestedName ?? track.title?.trim() ?? "Cloned voice",
         ...(styles ? { styles } : {}),
         ...(describe ? { describe } : {}),
-        ...(duration > 0
-          ? { vocalStartS: 0, vocalEndS: Math.min(duration, VOICE_CLIP_MAX_SECONDS) }
-          : {}),
+        // The window is only sent when the length is known: APIMart validates
+        // vocal_end_s against the source duration and rejects a guess.
+        ...(window ? { vocalStartS: window.start, vocalEndS: window.end } : {}),
       });
 
       const [voice] = await db
@@ -197,19 +227,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Trim and re-encode only when the source is (or may be) too long. A
-    // track that already fits is uploaded untouched, so an MP3 keeps its
-    // original quality and no ffmpeg round-trip is spent on it.
-    const uploadBuffer =
-      sourceDuration !== null && sourceDuration <= VOICE_CLIP_MAX_SECONDS
-        ? audioBuffer
-        : await transcodeToMp3(audioBuffer, 192, { maxSeconds: VOICE_CLIP_MAX_SECONDS });
+    const window = voiceClipWindow(vocalStart, sourceDuration);
+
+    // Re-encode only when the upload is not simply the whole track: a clip
+    // that already fits and starts at the vocals is cut, everything else goes
+    // up untouched so an MP3 keeps its original quality.
+    const needsClip =
+      window.start > 0 ||
+      sourceDuration === null ||
+      sourceDuration > VOICE_CLIP_MAX_SECONDS;
+
+    const uploadBuffer = needsClip
+      ? await transcodeToMp3(audioBuffer, 192, {
+          ...(window.start > 0 ? { startSeconds: window.start } : {}),
+          maxSeconds: window.length,
+        })
+      : audioBuffer;
 
     const s3Key = `voices/${userId}/track-${track.id}-${Date.now()}.mp3`;
     await uploadToS3(s3Key, uploadBuffer, "audio/mpeg");
     const publicAudioUrl = await getPresignedUrl(s3Key, PUBLIC_URL_TTL_SECONDS);
 
-    const genResult = await createApimartVoice(publicAudioUrl);
+    const genResult = await createApimartVoice(publicAudioUrl).catch(async (error) => {
+      // The row is only written once APIMart accepts the task, so after a
+      // rejection nothing references this object. Drop it instead of leaving
+      // dead samples in the bucket for the cleanup script to find.
+      await deleteFromS3(s3Key).catch(() => {});
+      throw error;
+    });
 
     const [voice] = await db
       .insert(clonedVoices)
@@ -235,7 +280,9 @@ export async function POST(request: NextRequest) {
         title: track.title,
         route: "createVoice",
         sourceDuration,
-        uploadedSeconds: uploadBuffer === audioBuffer ? sourceDuration : VOICE_CLIP_MAX_SECONDS,
+        clipStart: window.start,
+        clipSeconds: window.length,
+        uploadedWholeTrack: !needsClip,
       }),
       response: JSON.stringify({ status: "pending", taskId: genResult.taskId }),
       statusCode: 200,
