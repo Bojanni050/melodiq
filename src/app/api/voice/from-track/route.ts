@@ -6,6 +6,8 @@ import { requireAuth } from "@/lib/require-auth";
 import { uploadToS3, getPresignedUrl, downloadFromS3 } from "@/lib/s3";
 import { createApimartVoice, createApimartPersona } from "@/lib/providers/apimart";
 import { resolveDnaAudioSource } from "@/lib/dna-audio-source";
+import { extractAudioDuration } from "@/lib/audio-duration";
+import { transcodeToMp3 } from "@/lib/transcode";
 import { logApi } from "@/lib/logger";
 import { apimartAudioIndexForJobId } from "@/lib/apimart-lyrics";
 
@@ -14,11 +16,13 @@ import { apimartAudioIndexForJobId } from "@/lib/apimart-lyrics";
 // URL has to outlive APIMart's own fetch, which can sit in a queue.
 const PUBLIC_URL_TTL_SECONDS = 7 * 24 * 60 * 60;
 
-// The persona endpoint takes the voice clip from a bounded window of the
-// source track. A full song contains long instrumental stretches that APIMart
-// has to analyse for nothing; a slice around the vocals is both faster and
-// more likely to be accepted.
-const PERSONA_CLIP_MAX_SECONDS = 120;
+// APIMart only analyses a bounded window of the source track, and the
+// createVoice endpoint hard-refuses anything outside 10–240 seconds — a plain
+// 4-minute song is already too long, and that error only shows up after the
+// upload. Clipping to a 2-minute window on the vocals keeps both routes inside
+// the limit and cuts the instrumental stretches APIMart has to analyse.
+const VOICE_CLIP_MIN_SECONDS = 10;
+const VOICE_CLIP_MAX_SECONDS = 120;
 
 // The persona endpoint requires a name and has no documented limits for the
 // descriptors, so the route is the place that keeps them sane. Trimming to
@@ -93,6 +97,17 @@ export async function POST(request: NextRequest) {
       const audioIndex = apimartAudioIndexForJobId(track.jobId!);
       const duration = track.duration ?? 0;
 
+      // APIMart refuses a clip window shorter than 10 seconds; catching it
+      // here beats a billed round-trip that comes back as a 400.
+      if (duration > 0 && duration < VOICE_CLIP_MIN_SECONDS) {
+        return NextResponse.json(
+          {
+            error: `APIMart needs at least ${VOICE_CLIP_MIN_SECONDS} seconds of audio to extract a voice; this track is only ${duration}s long`,
+          },
+          { status: 400 }
+        );
+      }
+
       const genResult = await createApimartPersona({
         taskId: generationTaskId,
         audioIndex,
@@ -102,7 +117,7 @@ export async function POST(request: NextRequest) {
         ...(styles ? { styles } : {}),
         ...(describe ? { describe } : {}),
         ...(duration > 0
-          ? { vocalStartS: 0, vocalEndS: Math.min(duration, PERSONA_CLIP_MAX_SECONDS) }
+          ? { vocalStartS: 0, vocalEndS: Math.min(duration, VOICE_CLIP_MAX_SECONDS) }
           : {}),
       });
 
@@ -163,8 +178,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // APIMart's createVoice endpoint only accepts 10–240 seconds of audio.
+    // The stored duration is the cheap answer; when it is missing (old rows,
+    // providers that never reported one) the buffer itself is probed, and if
+    // even that fails the clip is cut blindly so the request cannot be
+    // rejected for its length.
+    const sourceDuration: number | null =
+      track.duration && track.duration > 0
+        ? track.duration
+        : await extractAudioDuration(audioBuffer);
+
+    if (sourceDuration !== null && sourceDuration < VOICE_CLIP_MIN_SECONDS) {
+      return NextResponse.json(
+        {
+          error: `APIMart needs at least ${VOICE_CLIP_MIN_SECONDS} seconds of audio to extract a voice; this track is only ${sourceDuration}s long`,
+        },
+        { status: 400 }
+      );
+    }
+
+    // Trim and re-encode only when the source is (or may be) too long. A
+    // track that already fits is uploaded untouched, so an MP3 keeps its
+    // original quality and no ffmpeg round-trip is spent on it.
+    const uploadBuffer =
+      sourceDuration !== null && sourceDuration <= VOICE_CLIP_MAX_SECONDS
+        ? audioBuffer
+        : await transcodeToMp3(audioBuffer, 192, { maxSeconds: VOICE_CLIP_MAX_SECONDS });
+
     const s3Key = `voices/${userId}/track-${track.id}-${Date.now()}.mp3`;
-    await uploadToS3(s3Key, audioBuffer, "audio/mpeg");
+    await uploadToS3(s3Key, uploadBuffer, "audio/mpeg");
     const publicAudioUrl = await getPresignedUrl(s3Key, PUBLIC_URL_TTL_SECONDS);
 
     const genResult = await createApimartVoice(publicAudioUrl);
@@ -188,7 +230,13 @@ export async function POST(request: NextRequest) {
       type: "generation",
       provider: "apimart",
       endpoint: "/api/voice/from-track",
-      request: JSON.stringify({ trackId: track.id, title: track.title, route: "createVoice" }),
+      request: JSON.stringify({
+        trackId: track.id,
+        title: track.title,
+        route: "createVoice",
+        sourceDuration,
+        uploadedSeconds: uploadBuffer === audioBuffer ? sourceDuration : VOICE_CLIP_MAX_SECONDS,
+      }),
       response: JSON.stringify({ status: "pending", taskId: genResult.taskId }),
       statusCode: 200,
       duration: Date.now() - startTime,

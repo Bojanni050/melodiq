@@ -30,6 +30,13 @@ export interface Mp3TranscodeOptions {
   channels?: 1 | 2;
   /** Output sample rate in Hz (default 44100). */
   sampleRate?: number;
+  /**
+   * Drop everything before this offset, in seconds. Applied while decoding,
+   * so it works on a piped input that cannot be seeked.
+   */
+  startSeconds?: number;
+  /** Encode at most this many seconds, starting at `startSeconds`. */
+  maxSeconds?: number;
 }
 
 /**
@@ -53,6 +60,12 @@ export function transcodeToMp3(
 
     const proc = spawn(bin, [
       "-i", "pipe:0",
+      ...(options.startSeconds && options.startSeconds > 0
+        ? ["-ss", String(options.startSeconds)]
+        : []),
+      ...(options.maxSeconds && options.maxSeconds > 0
+        ? ["-t", String(options.maxSeconds)]
+        : []),
       "-vn",
       "-ar", String(options.sampleRate ?? 44100),
       "-ac", String(options.channels ?? 2),
