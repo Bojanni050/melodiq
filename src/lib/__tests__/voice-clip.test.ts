@@ -29,6 +29,7 @@ describe("firstSungLineStart", () => {
   it("skips empty lines so an instrumental marker does not become the start", () => {
     const document = tcl([
       { start: 4, text: "   " },
+      { start: 8, text: "[Instrumental]" },
       { start: 20, text: "echte regel" },
     ]);
     expect(firstSungLineStart(document)).toBe(19.75);

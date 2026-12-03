@@ -38,13 +38,13 @@ export function firstSungLineStart(tcl: string | null): number | null {
     const document = JSON.parse(tcl) as {
       lines?: Array<{ start?: unknown; text?: unknown }>;
     };
-    const firstSung = (document.lines ?? []).find(
-      (line) =>
-        typeof line?.start === "number" &&
-        Number.isFinite(line.start) &&
-        typeof line.text === "string" &&
-        line.text.trim().length > 0
-    );
+    const firstSung = (document.lines ?? []).find((line) => {
+      if (typeof line?.start !== "number" || !Number.isFinite(line.start)) return false;
+      if (typeof line.text !== "string") return false;
+      const text = line.text.trim();
+      // An aligner may time an "[Instrumental]" marker; it is not a sung line.
+      return text.length > 0 && !/^\[[^\]]*\]$/.test(text);
+    });
     if (!firstSung) return null;
     return round2(Math.max(0, (firstSung.start as number) - VOCAL_LEAD_IN_SECONDS));
   } catch {
