@@ -32,6 +32,7 @@ import TrackPlayButton from "./TrackPlayButton";
 import TrackRating from "./TrackRating";
 import TrackActionMenu from "./TrackActionMenu";
 import CreateVoiceFromTrackDialog from "./CreateVoiceFromTrackDialog";
+import { canCloneVoiceFromTrack } from "@/lib/voice-clone-capability";
 import TrackDnaPanel from "./TrackDnaPanel";
 import SectionReplaceEditor from "./SectionReplaceEditor";
 
@@ -679,13 +680,9 @@ const TrackCard = memo(function TrackCard({
     track.status === "done" && !!track.lyrics?.trim() && !!(track.audioUrl || track.s3KeyHd);
   const canGenerateTcl = tclAlignmentPossible && !hasTclDocument;
   const canRegenerateTcl = tclAlignmentPossible && hasTclDocument;
-  // Voice cloning is a Suno feature and needs vocals: an instrumental has no
-  // voice to extract, and both cases need the finished audio.
-  const canCreateVoiceFromTrack =
-    track.status === "done" &&
-    !track.instrumental &&
-    (track.provider === "apimart" || track.provider === "poyo") &&
-    !!(track.audioUrl || track.s3KeyHd);
+  // Any finished track with vocals and stored audio works: the route clips a
+  // 120-second window itself, so the provider that made the track is irrelevant.
+  const canCreateVoiceFromTrack = canCloneVoiceFromTrack(track);
   const rawCoverUrl = actions.coverOverrideUrl ?? track.coverUrl ?? null;
   const effectiveCoverUrl = rawCoverUrl && (rawCoverUrl.startsWith("http") || rawCoverUrl.startsWith("/"))
     ? rawCoverUrl

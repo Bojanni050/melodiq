@@ -8,6 +8,7 @@ import { useTrackCardActions } from "./useTrackCardActions";
 import AlreadyInPlaylistDialog from "./AlreadyInPlaylistDialog";
 import CreatePlaylistDialog from "./CreatePlaylistDialog";
 import CreateVoiceFromTrackDialog from "./CreateVoiceFromTrackDialog";
+import { canCloneVoiceFromTrack } from "@/lib/voice-clone-capability";
 import DuplicatePlaylistDialog from "./DuplicatePlaylistDialog";
 import MergeWorkspaceDialog from "./MergeWorkspaceDialog";
 import MoveToWorkspaceDialog from "./MoveToWorkspaceDialog";
@@ -55,13 +56,9 @@ export default function TrackOptionsMenu({
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const [showCreateVoiceDialog, setShowCreateVoiceDialog] = useState(false);
 
-  // Same gate as TrackCard: a Suno track with vocals and finished audio is the
-  // only thing APIMart can extract a voice from.
-  const canCreateVoiceFromTrack =
-    track.status === "done" &&
-    !track.instrumental &&
-    (track.provider === "apimart" || track.provider === "poyo") &&
-    !!(track.audioUrl || track.s3KeyHd);
+  // Same gate as TrackCard: a finished vocal track with audio on S3, whichever
+  // provider generated it.
+  const canCreateVoiceFromTrack = canCloneVoiceFromTrack(track);
 
   // Same derivation as TrackCard, so the workspace dialog lists the same tree.
   const orderedWorkspaceOptions = useMemo(() => {

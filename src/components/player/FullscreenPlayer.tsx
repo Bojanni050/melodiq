@@ -15,6 +15,7 @@ import {
 
 const AudioVisualizer = dynamic(() => import("./AudioVisualizer"), { ssr: false });
 import CreateVoiceFromTrackDialog from "@/components/tracks/CreateVoiceFromTrackDialog";
+import { canCloneVoiceFromTrack } from "@/lib/voice-clone-capability";
 
 export default function FullscreenPlayer({
   audioSource,
@@ -335,10 +336,9 @@ export default function FullscreenPlayer({
     setVoiceDialogOpen(false);
   }, [currentTrack?.id]);
 
-  // APIMart clones the vocal take, so a finished non-instrumental track is the
-  // only thing worth offering here.
-  const canCloneVoice =
-    !!currentTrack && currentTrack.status === "done" && !currentTrack.instrumental;
+  // Any finished vocal track with stored audio can be cloned — the route takes
+  // care of clipping it, so this no longer depends on the provider.
+  const canCloneVoice = !!currentTrack && canCloneVoiceFromTrack(currentTrack);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     swipeTouchStartX.current = e.touches[0].clientX;
