@@ -861,6 +861,8 @@ const en = {
     rateLimited: "Slow down a moment — try again in a minute.",
     sourceOne: "measured on 1 track",
     sourceMany: "measured on {count} tracks",
+    sourceShareOne: "of 1 measured track",
+    sourceShareMany: "of {count} measured tracks",
     stageSeed: "Seed",
     stageSprout: "Sprout",
     stageGrown: "Grown",

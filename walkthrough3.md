@@ -350,3 +350,9 @@ Vervolg op `walkthrough2.md` (die sluit af op 997 regels). Nieuwe entries komen 
 - Findings: de "Eigen stem"-kaart zei "66% with your cloned voice" met daarnaast "116 tracks". Bo las dat als 116 nummers met zijn clone, terwijl 116 de noemer is: het aantal tracks waarop de vlag `own_voice` bekend is (niet-instrumentaal, door de provider gerapporteerd). De 66% gaat dus over die 116, niet over zijn 1500 nummers. De caption kwam uit `dna.sourceMany: "{count} tracks"` en noemde nergens dat het om gemeten tracks gaat.
 - Conclusions: alleen de copy aangepast, geen rekenwerk. "Gemeten op 116 tracks" is taalkundig waar voor elke trait (tempo, energy, ratio's) en haalt de verkeerde lezing weg. Een echte "77 van 116" vraagt dat `ratioTrait` de teller bewaart; dat is een aparte stap en is niet gedaan.
 - Actions: `src/lib/i18n/messages/nl.ts` en `en.ts` (`dna.sourceOne`/`sourceMany` → "gemeten op ..."/"measured on ..."). Gevalideerd met `npm run build`; validated.
+
+## 2026-12-03 (Ratio-kaarten: percentage expliciet tegen de gemeten set)
+
+- Findings: na de copy-fix las "66% with your cloned voice" nog steeds los van "gemeten op 116 tracks"; Bo wilde het percentage letterlijk afgezet zien tegen het aantal gesamplede tracks.
+- Conclusions: bij `kind === "ratio"` leest de caption nu als "van 116 gemeten tracks", zodat de balk en het percentage onmiskenbaar over die set gaan. Andere traits (tempo, energy, lijsten) houden "gemeten op N tracks", want daar is het getal geen aandeel. Bewust geen nieuwe teller in het schema: het kale percentage plus de noemer is genoeg, en de gewogen ratio blijft zo consistent met wat er staat.
+- Actions: `src/lib/i18n/messages/nl.ts` en `en.ts` (`dna.sourceShareOne`/`sourceShareMany` toegevoegd), `src/app/dna/page.tsx` kiest de caption op basis van `trait.kind`. Gevalideerd met `npm run build`; validated.

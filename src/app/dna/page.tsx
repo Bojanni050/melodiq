@@ -991,8 +991,10 @@ export default function DnaPage() {
                                     </div>
                                     <span className="shrink-0 text-[10px] tabular-nums text-ink-dim">
                                       {trait.sourceCount === 1
-                                        ? t("dna.sourceOne")
-                                        : t("dna.sourceMany", { count: trait.sourceCount })}
+                                        ? t(trait.kind === "ratio" ? "dna.sourceShareOne" : "dna.sourceOne")
+                                        : t(trait.kind === "ratio" ? "dna.sourceShareMany" : "dna.sourceMany", {
+                                            count: trait.sourceCount,
+                                          })}
                                     </span>
                                   </div>
 

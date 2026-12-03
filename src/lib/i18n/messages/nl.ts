@@ -864,6 +864,8 @@ const nl: typeof en = {
     rateLimited: "Even rustig — probeer het over een minuut opnieuw.",
     sourceOne: "gemeten op 1 track",
     sourceMany: "gemeten op {count} tracks",
+    sourceShareOne: "van 1 gemeten track",
+    sourceShareMany: "van {count} gemeten tracks",
     stageSeed: "Zaad",
     stageSprout: "Kiem",
     stageGrown: "Volgroeid",
