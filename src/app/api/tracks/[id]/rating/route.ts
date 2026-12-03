@@ -4,6 +4,7 @@ import { tracks } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { requireAuth } from "@/lib/require-auth";
 import { addTrackToFavoritesPlaylist, removeTrackFromFavoritesPlaylist } from "@/lib/playlists";
+import { refreshDnaProfileInBackground } from "@/lib/dna/repository";
 
 export async function PATCH(
   request: NextRequest,
@@ -45,6 +46,13 @@ export async function PATCH(
       await addTrackToFavoritesPlaylist(userId, id);
     } else if (rating !== "up" && previousRating === "up") {
       await removeTrackFromFavoritesPlaylist(userId, id);
+    }
+
+    // The DNA profile reads rating: a dislike feeds the love rate, the avoided
+    // genres and the lower track weight. Rebuild in the background so a click
+    // lands in the profile without slowing the player down.
+    if (rating !== previousRating) {
+      refreshDnaProfileInBackground(userId);
     }
 
     return NextResponse.json(updated[0]);
