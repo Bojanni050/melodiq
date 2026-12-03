@@ -48,13 +48,26 @@ describe("buildDnaContext", () => {
     const subtle = buildDnaContext({ traits: FULL_PROFILE }, "subtle");
     const strong = buildDnaContext({ traits: FULL_PROFILE }, "strong");
 
-    expect(subtle.split(", ")).toHaveLength(4);
+    expect(subtle).toContain("atmospheres");
+    expect(subtle).not.toContain("songs");
+    expect(strong).toContain("songs");
     expect(strong.length).toBeGreaterThan(subtle.length);
   });
 
   it("starts with the strongest style signals in reading order", () => {
     const text = buildDnaContext({ traits: FULL_PROFILE }, "strong");
-    expect(text.startsWith("indie pop / dream pop, 84 BPM, high energy, female vocals, English lyrics")).toBe(true);
+    expect(
+      text.startsWith(
+        "indie pop / dream pop, 84 BPM, high energy, nostalgic, warm atmospheres, ~3:31 songs"
+      )
+    ).toBe(true);
+    expect(text.endsWith("avoids trap")).toBe(true);
+  });
+
+  it("leaves vocal gender and lyric language to the request", () => {
+    const text = buildDnaContext({ traits: FULL_PROFILE }, "strong");
+    expect(text).not.toContain("female vocals");
+    expect(text).not.toContain("English lyrics");
   });
 
   it("skips traits below the confidence bar", () => {
@@ -83,7 +96,7 @@ describe("buildDnaContext", () => {
       {
         traits: [
           trait({ key: "tempo", value: 92, confidence: 0.99, verdict: "disputed" }),
-          trait({ key: "language", text: "Dutch", confidence: 0.99, verdict: "disputed" }),
+          trait({ key: "atmospheres", text: list("warm"), confidence: 0.99, verdict: "disputed" }),
         ],
       },
       "strong"
@@ -124,18 +137,16 @@ describe("buildDnaContext", () => {
     expect(text).toContain("loves ambient, jazz");
   });
 
-  it("describes instrumental-heavy catalogues and mixed vocal genders", () => {
+  it("describes instrumental-heavy catalogues and song length", () => {
     const text = buildDnaContext(
       {
         traits: [
           trait({ key: "instrumental_share", value: 0.8 }),
-          trait({ key: "vocal_gender", text: "mixed" }),
           trait({ key: "length", value: 245 }),
         ],
       },
       "strong"
     );
-    expect(text).toContain("mixed vocals");
     expect(text).toContain("mostly instrumental");
     expect(text).toContain("~4:05 songs");
   });

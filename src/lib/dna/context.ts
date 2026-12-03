@@ -46,13 +46,20 @@ export type DnaContextInput = {
   traits: DnaContextTrait[];
 };
 
-/** Order matters: genres and tempo read first in a style string. */
+/**
+ * Order matters: genres and tempo read first in a style string.
+ *
+ * Vocal gender and lyric language are deliberately absent. Both are decided
+ * elsewhere: `vocalGender` travels to the provider as its own field, and the
+ * language follows from the lyrics the user sends. Restating them here only
+ * burns characters and can contradict the request — "male" in the Studio
+ * against "female vocals" from the profile, a voice on an instrumental track,
+ * or English lyrics over Dutch text. The hint carries sound, not delivery.
+ */
 const FRAGMENT_ORDER = [
   "genres",
   "tempo",
   "energy",
-  "vocal_gender",
-  "language",
   "instrumental_share",
   "atmospheres",
   "length",
@@ -92,15 +99,6 @@ const FRAGMENT_BUILDERS: Record<string, FragmentBuilder> = {
     if (trait.value >= 70) return "high energy";
     if (trait.value >= 40) return "mid energy";
     return "gentle energy";
-  },
-  vocal_gender: (trait) => {
-    const text = trait.text?.trim();
-    if (!text) return null;
-    return text === "mixed" || text === "both" ? "mixed vocals" : `${text} vocals`;
-  },
-  language: (trait) => {
-    const text = trait.text?.trim();
-    return text ? `${text} lyrics` : null;
   },
   instrumental_share: (trait) => {
     if (typeof trait.value !== "number") return null;
