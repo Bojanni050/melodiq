@@ -3,6 +3,7 @@ import { getSetting } from "@/lib/settings";
 import { buildApimartInspoBody } from "@/lib/providers/apimart-inspo";
 import { buildApimartDownloadBody } from "@/lib/providers/apimart-download";
 import { buildApimartPersonaBody } from "@/lib/providers/apimart-persona";
+import { buildApimartCoverBody, type ApimartCoverParams } from "@/lib/providers/apimart-cover";
 import { buildApimartGenerationBody, type ApimartGenerationParams } from "@/lib/providers/apimart-generation-body";
 
 export type { ApimartGenerationParams };
@@ -189,6 +190,41 @@ export async function createApimartPersona(params: {
     }
 
     console.log(`[apimart] persona creation submitted — taskId=${taskId}`);
+    return { taskId };
+  } catch (error: any) {
+    if (error.response) throw mapApimartError(error);
+    throw error;
+  }
+}
+
+/**
+ * Starts a Style Cover of a finished Suno generation.
+ *
+ * The source is named by `task_id` + `audio_index`, just like the persona
+ * endpoint, so the caller needs nothing but the track's `jobId`. Like every
+ * generation on APIMart this is async and billed: the returned `task_id` is
+ * polled through the normal track sync, and a submitted cover always yields
+ * two takes (`task_x` and `task_x:1`).
+ */
+export async function createApimartCover(params: ApimartCoverParams): Promise<{ taskId: string }> {
+  const apiKey = await getApimartApiKey();
+  const body = buildApimartCoverBody(params);
+
+  try {
+    const response = await axios.post(`${APIMART_BASE_URL}/generations/coverSong`, body, {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      timeout: 30000,
+    });
+
+    const taskId = response.data?.data?.[0]?.task_id;
+    if (!taskId) {
+      throw new Error(`APIMart returned no task_id for coverSong. Response: ${JSON.stringify(response.data)}`);
+    }
+
+    console.log(`[apimart] style cover submitted — source=${params.taskId} taskId=${taskId}`);
     return { taskId };
   } catch (error: any) {
     if (error.response) throw mapApimartError(error);

@@ -32,7 +32,9 @@ import TrackPlayButton from "./TrackPlayButton";
 import TrackRating from "./TrackRating";
 import TrackActionMenu from "./TrackActionMenu";
 import CreateVoiceFromTrackDialog from "./CreateVoiceFromTrackDialog";
+import CoverTrackDialog from "./CoverTrackDialog";
 import { canCloneVoiceFromTrack } from "@/lib/voice-clone-capability";
+import { canCoverTrack } from "@/lib/cover-capability";
 import TrackDnaPanel from "./TrackDnaPanel";
 import SectionReplaceEditor from "./SectionReplaceEditor";
 
@@ -233,6 +235,7 @@ const TrackCard = memo(function TrackCard({
   const [confirmRegenerateTcl, setConfirmRegenerateTcl] = useState(false);
   const [showTclDoneDialog, setShowTclDoneDialog] = useState(false);
   const [showCreateVoiceDialog, setShowCreateVoiceDialog] = useState(false);
+  const [showCoverDialog, setShowCoverDialog] = useState(false);
   // Local mirror of "this track now has a TCL document", so the TCL badge (and
   // the menu's Open/Regenerate entries) flip the moment the poll reports done.
   // Relying on the parent list refetch alone isn't enough: pages that don't
@@ -683,6 +686,8 @@ const TrackCard = memo(function TrackCard({
   // Any finished track with vocals and stored audio works: the route clips a
   // 120-second window itself, so the provider that made the track is irrelevant.
   const canCreateVoiceFromTrack = canCloneVoiceFromTrack(track);
+  // A cover needs the APIMart task that produced this track; stored audio is not enough.
+  const canCover = canCoverTrack(track);
   const rawCoverUrl = actions.coverOverrideUrl ?? track.coverUrl ?? null;
   const effectiveCoverUrl = rawCoverUrl && (rawCoverUrl.startsWith("http") || rawCoverUrl.startsWith("/"))
     ? rawCoverUrl
@@ -850,6 +855,14 @@ const TrackCard = memo(function TrackCard({
         <CreateVoiceFromTrackDialog
           isOpen={showCreateVoiceDialog}
           onClose={() => setShowCreateVoiceDialog(false)}
+          track={track}
+        />
+      )}
+
+      {showCoverDialog && (
+        <CoverTrackDialog
+          isOpen={showCoverDialog}
+          onClose={() => setShowCoverDialog(false)}
           track={track}
         />
       )}
@@ -1536,6 +1549,7 @@ const TrackCard = memo(function TrackCard({
               onCreateVoiceFromTrack={
                 canCreateVoiceFromTrack ? () => setShowCreateVoiceDialog(true) : undefined
               }
+              onCoverTrack={canCover ? () => setShowCoverDialog(true) : undefined}
               isListener={isListenerRole}
               onGoToArtist={
                 artistPageSlug ? () => router.push(`/artist/${artistPageSlug}`) : undefined

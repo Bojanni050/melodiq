@@ -15,7 +15,9 @@ import {
 
 const AudioVisualizer = dynamic(() => import("./AudioVisualizer"), { ssr: false });
 import CreateVoiceFromTrackDialog from "@/components/tracks/CreateVoiceFromTrackDialog";
+import CoverTrackDialog from "@/components/tracks/CoverTrackDialog";
 import { canCloneVoiceFromTrack } from "@/lib/voice-clone-capability";
+import { canCoverTrack } from "@/lib/cover-capability";
 
 export default function FullscreenPlayer({
   audioSource,
@@ -47,6 +49,7 @@ export default function FullscreenPlayer({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [lyricsVisible, setLyricsVisible] = useState(true);
   const [voiceDialogOpen, setVoiceDialogOpen] = useState(false);
+  const [coverDialogOpen, setCoverDialogOpen] = useState(false);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioElement = usePlayerStore((state) => state.audioElement);
 
@@ -334,11 +337,15 @@ export default function FullscreenPlayer({
   // it must close it instead of quietly cloning something else.
   useEffect(() => {
     setVoiceDialogOpen(false);
+    setCoverDialogOpen(false);
   }, [currentTrack?.id]);
 
   // Any finished vocal track with stored audio can be cloned — the route takes
   // care of clipping it, so this no longer depends on the provider.
   const canCloneVoice = !!currentTrack && canCloneVoiceFromTrack(currentTrack);
+  // A cover asks APIMart to re-sing the original task, so it only exists for
+  // tracks that still carry their APIMart task id.
+  const canCover = !!currentTrack && canCoverTrack(currentTrack);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     swipeTouchStartX.current = e.touches[0].clientX;
@@ -435,6 +442,18 @@ export default function FullscreenPlayer({
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3a3 3 0 013 3v6a3 3 0 01-6 0V6a3 3 0 013-3z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 11a7 7 0 0014 0M12 18v3M9 21h6" />
+                </svg>
+              </button>
+            )}
+            {canCover && (
+              <button
+                onClick={() => setCoverDialogOpen(true)}
+                className="w-10 h-10 rounded-full bg-white/8 text-ink-dim hover:bg-white/15 hover:text-ink-muted flex items-center justify-center transition-colors"
+                title="Cover this track in another style"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12a9 9 0 0114.5-7.1M21 12a9 9 0 01-14.5 7.1" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 3v5h-5M7 21v-5h5" />
                 </svg>
               </button>
             )}
@@ -667,6 +686,18 @@ export default function FullscreenPlayer({
           isOpen={voiceDialogOpen}
           onClose={() => setVoiceDialogOpen(false)}
           track={{ id: currentTrack.id, title: currentTrack.title }}
+        />
+      )}
+      {currentTrack && (
+        <CoverTrackDialog
+          isOpen={coverDialogOpen}
+          onClose={() => setCoverDialogOpen(false)}
+          track={{
+            id: currentTrack.id,
+            title: currentTrack.title,
+            lyrics: currentTrack.lyrics,
+            instrumental: currentTrack.instrumental,
+          }}
         />
       )}
     </div>

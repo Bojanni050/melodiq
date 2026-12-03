@@ -49,6 +49,9 @@ export interface Track {
   voiceId?: string | null;
   /** Display name of that cloned voice, joined in by GET /api/tracks. */
   voiceName?: string | null;
+  /** APIMart generation task, kept so the player can ask APIMart about this
+   *  track later (covers, stems, aligned lyrics). */
+  jobId?: string | null;
 }
 
 export type TracksResponse = { tracks: Track[]; workspaces?: Workspace[] };
@@ -148,6 +151,7 @@ export function useTrackManager() {
       s3KeyCoverThumb: track.s3KeyCoverThumb ?? null,
       playCount: track.playCount ?? null,
       othersPlayCount: track.othersPlayCount ?? null,
+      jobId: track.jobId ?? null,
     }));
 
     usePlayerStore.getState().syncTrackSnapshots(playerSnapshots);

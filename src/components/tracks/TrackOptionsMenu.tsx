@@ -8,7 +8,9 @@ import { useTrackCardActions } from "./useTrackCardActions";
 import AlreadyInPlaylistDialog from "./AlreadyInPlaylistDialog";
 import CreatePlaylistDialog from "./CreatePlaylistDialog";
 import CreateVoiceFromTrackDialog from "./CreateVoiceFromTrackDialog";
+import CoverTrackDialog from "./CoverTrackDialog";
 import { canCloneVoiceFromTrack } from "@/lib/voice-clone-capability";
+import { canCoverTrack } from "@/lib/cover-capability";
 import DuplicatePlaylistDialog from "./DuplicatePlaylistDialog";
 import MergeWorkspaceDialog from "./MergeWorkspaceDialog";
 import MoveToWorkspaceDialog from "./MoveToWorkspaceDialog";
@@ -55,10 +57,13 @@ export default function TrackOptionsMenu({
   const actions = useTrackCardActions({ track, tracksById });
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const [showCreateVoiceDialog, setShowCreateVoiceDialog] = useState(false);
+  const [showCoverDialog, setShowCoverDialog] = useState(false);
 
   // Same gate as TrackCard: a finished vocal track with audio on S3, whichever
   // provider generated it.
   const canCreateVoiceFromTrack = canCloneVoiceFromTrack(track);
+  // A cover needs the APIMart task that produced the track, not its audio.
+  const canCover = canCoverTrack(track);
 
   // Same derivation as TrackCard, so the workspace dialog lists the same tree.
   const orderedWorkspaceOptions = useMemo(() => {
@@ -124,6 +129,15 @@ export default function TrackOptionsMenu({
           isOpen={showCreateVoiceDialog}
           onClose={() => setShowCreateVoiceDialog(false)}
           track={track}
+        />
+      )}
+
+      {showCoverDialog && (
+        <CoverTrackDialog
+          isOpen={showCoverDialog}
+          onClose={() => setShowCoverDialog(false)}
+          track={track}
+          onStarted={onChanged}
         />
       )}
 
@@ -218,6 +232,7 @@ export default function TrackOptionsMenu({
         onCreateVoiceFromTrack={
           canCreateVoiceFromTrack ? () => setShowCreateVoiceDialog(true) : undefined
         }
+        onCoverTrack={canCover ? () => setShowCoverDialog(true) : undefined}
       />
     </>
   );

@@ -24,6 +24,9 @@ export interface Track {
   s3KeyHd: string | null;
   s3KeyMp3?: string | null;
   s3KeyOgg?: string | null;
+  /** APIMart generation task, needed to ask APIMart about this track later
+   *  (aligned lyrics, stems, covers). */
+  jobId?: string | null;
   format?: string | null;
   formatHd?: string | null;
   duration: number | null;

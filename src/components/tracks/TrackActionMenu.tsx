@@ -65,6 +65,9 @@ interface TrackActionMenuProps {
   /** Clones the voice out of this track via APIMart; absent when the track has
    *  no vocals or no finished audio. */
   onCreateVoiceFromTrack?: () => void;
+  /** Re-sings this track in another style through APIMart's cover endpoint;
+   *  absent unless APIMart generated the track (it needs the source task id). */
+  onCoverTrack?: () => void;
   /** Listeners get a stripped-down menu: only queue/playlist/artist actions. */
   isListener?: boolean;
   onGoToArtist?: () => void;
@@ -151,6 +154,7 @@ export default function TrackActionMenu({
   togglingPublish,
   onGenerateTclClick,
   onCreateVoiceFromTrack,
+  onCoverTrack,
   onOpenTclEditorClick,
   onRegenerateTclClick,
   generatingTcl,
@@ -449,6 +453,18 @@ export default function TrackActionMenu({
               className="w-full text-left px-2.5 py-1.5 rounded text-sm text-ink-muted hover:bg-white/5"
             >
               Create Voice from This Track
+            </button>
+          )}
+          {onCoverTrack && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onCoverTrack();
+                setMenuOpen(false);
+              }}
+              className="w-full text-left px-2.5 py-1.5 rounded text-sm text-ink-muted hover:bg-white/5"
+            >
+              Cover This Track in Another Style
             </button>
           )}
           {canExtractStems && (onStemsClick || onMasteringClick || onEditSectionClick) && (
