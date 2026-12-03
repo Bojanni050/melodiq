@@ -28,7 +28,7 @@ const FULL_PROFILE: DnaContextTrait[] = [
   trait({ key: "energy", label: "Energy", value: 72 }),
   trait({ key: "vocal_gender", label: "Vocal gender", text: "female" }),
   trait({ key: "language", label: "Language", text: "English" }),
-  trait({ key: "instrumental_share", label: "Instrumental share", value: 0.2 }),
+  trait({ key: "instrumental_share", label: "Instrumental share", value: 20 }),
   trait({ key: "atmospheres", label: "Atmospheres", text: list("nostalgic", "warm", "night") }),
   trait({ key: "length", label: "Length", value: 211 }),
   trait({ key: "loved_genres", label: "Loved genres", text: list("indie pop") }),
@@ -141,7 +141,7 @@ describe("buildDnaContext", () => {
     const text = buildDnaContext(
       {
         traits: [
-          trait({ key: "instrumental_share", value: 0.8 }),
+          trait({ key: "instrumental_share", value: 80 }),
           trait({ key: "length", value: 245 }),
         ],
       },
@@ -149,6 +149,16 @@ describe("buildDnaContext", () => {
     );
     expect(text).toContain("mostly instrumental");
     expect(text).toContain("~4:05 songs");
+  });
+
+  it("does not call a small instrumental share 'mostly instrumental'", () => {
+    // The profile stores the share as a percentage (6 = 6%), which used to pass
+    // a `>= 0.5` fraction check and put "mostly instrumental" in every hint.
+    const text = buildDnaContext(
+      { traits: [trait({ key: "instrumental_share", value: 6 })] },
+      "strong"
+    );
+    expect(text).toBe("");
   });
 });
 

@@ -101,8 +101,9 @@ const FRAGMENT_BUILDERS: Record<string, FragmentBuilder> = {
     return "gentle energy";
   },
   instrumental_share: (trait) => {
+    // Stored as a percentage (6 = 6%), like energy — not as a 0-1 fraction.
     if (typeof trait.value !== "number") return null;
-    return trait.value >= 0.5 ? "mostly instrumental" : null;
+    return trait.value >= 50 ? "mostly instrumental" : null;
   },
   atmospheres: (trait) => {
     const tags = parseList(trait.text).slice(0, 2);
