@@ -32,7 +32,14 @@ interface DnaModel {
   createdAt: string;
 }
 
-export default function VoiceCloneToggle({ instrumental = false }: { instrumental?: boolean }) {
+export default function VoiceCloneToggle({
+  instrumental = false,
+  inspirationActive = false,
+}: {
+  instrumental?: boolean;
+  /** Reference audio is on and usable, so APIMart will ignore this voice. */
+  inspirationActive?: boolean;
+}) {
   const t = useT();
   const usePersonaVoice = useStudioStore((s) => s.usePersonaVoice);
   const setUsePersonaVoice = useStudioStore((s) => s.setUsePersonaVoice);
@@ -372,6 +379,13 @@ export default function VoiceCloneToggle({ instrumental = false }: { instrumenta
       )}
 
       {error && <p className="text-[10px] text-red-400">{error}</p>}
+
+      {/* APIMart's inspiration endpoint takes audio references and nothing
+          else, so a reference generation cannot also use the cloned voice. The
+          toggle stays usable; this line is what stops the surprise. */}
+      {inspirationActive && voiceActive && (
+        <p className="text-[10px] text-amber-300/80">{t("studio.voiceSkippedWithInspiration")}</p>
+      )}
 
       {!instrumental && loaded && voices.length > 0 && (
         <div role="radiogroup" aria-label={t("studio.voicePickerLabel")} className="space-y-1">

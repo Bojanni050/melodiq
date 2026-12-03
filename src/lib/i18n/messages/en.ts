@@ -395,6 +395,8 @@ const en = {
     voiceListHint: "Pick the voice the next generation should sing with.",
     voiceActiveNow: "{name} will sing the next generation.",
     voiceNoneActive: "No cloned voice will be used.",
+    voiceSkippedWithInspiration:
+      "Inspiration is on. APIMart cannot combine reference audio with a cloned voice, so this generation will not sing with your voice — turn inspiration off to hear it.",
     voiceDeleteLabel: "Delete voice",
     voiceDeleteConfirm:
       'Delete "{name}"? The voice is removed from MelodiQ; tracks already made stay unchanged.',

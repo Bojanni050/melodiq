@@ -122,6 +122,16 @@ export async function POST(request: NextRequest) {
   if (normalizedInspirationTrackIds.length > 0 && !supportsInspiration(provider, providerModel)) {
     return NextResponse.json({ error: "Inspiration requires APIMart v6 or PoYo v6/v5.5" }, { status: 400 });
   }
+  // APIMart's inspo endpoint has no persona_id field, so reference audio and a
+  // cloned voice can never travel together. Reject it instead of quietly
+  // generating with a stranger's vocals: the Studio already leaves the persona
+  // out and tells the user; this covers direct API calls.
+  if (personaId && normalizedInspirationTrackIds.length > 0) {
+    return NextResponse.json(
+      { error: "A cloned voice cannot be combined with inspiration references" },
+      { status: 400 },
+    );
+  }
   // The inspiration path sends reference audio instead of a custom model, so the
   // two cannot travel together.
   if (normalizedDnaModelId && normalizedInspirationTrackIds.length > 0) {

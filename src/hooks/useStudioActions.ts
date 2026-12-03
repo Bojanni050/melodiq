@@ -196,8 +196,10 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
       const habit = useStudioStore.getState().consumeHabit();
 
       const results = await Promise.allSettled(
-        providerEntries.map(([provider, providerModel]) =>
-          fetch("/api/generate", {
+        providerEntries.map(([provider, providerModel]) => {
+          const inspoActive =
+            supportsInspiration(provider, providerModel) && inspirationEnabled && inspiration.length > 0;
+          return fetch("/api/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -223,7 +225,10 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
               habit,
               // A persona only makes sense on a vocal track: APIMart rejects
               // persona_id without lyrics, and an instrumental has no singer.
-              personaId: provider === "apimart" && !instrumental ? personaId : undefined,
+              // Inspiration takes precedence: APIMart's inspo endpoint has no
+              // persona field at all, so sending both used to mean the persona
+              // was dropped without a word. The voice card says so instead.
+              personaId: provider === "apimart" && !instrumental && !inspoActive ? personaId : undefined,
               // The custom model trained from the user's own music (Melody DNA).
               // It excludes personaId server-side, so only one is ever sent.
               dnaModelId: provider === "apimart" ? dnaModelId : undefined,
@@ -238,19 +243,14 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
               // normal generation, so omit the field entirely; sending [] trips
               // the server guard.
               inspirationTrackIds:
-                supportsInspiration(provider, providerModel) && inspirationEnabled && inspiration.length > 0
-                  ? inspiration.map((item) => item.id)
-                  : undefined,
-              inspirationAudioWeight:
-                supportsInspiration(provider, providerModel) && inspirationEnabled && inspiration.length > 0
-                  ? inspoAudioWeight
-                  : undefined,
+                inspoActive ? inspiration.map((item) => item.id) : undefined,
+              inspirationAudioWeight: inspoActive ? inspoAudioWeight : undefined,
             }),
           }).then(async (res) => {
             const data = await res.json();
             return { ok: res.ok, data, provider };
-          })
-        )
+          });
+        })
       );
 
       const allTrackIds: string[] = [];

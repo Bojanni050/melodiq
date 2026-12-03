@@ -1095,7 +1095,10 @@ ${t("studio.yourChorusHere")}`}
       {selectedProviders.apimart && (
         <section className="section-card">
           <h3 className="text-sm font-semibold text-ink-muted mb-3">{t("studio.voiceHeading")}</h3>
-          <VoiceCloneToggle instrumental={instrumental} />
+          <VoiceCloneToggle
+            instrumental={instrumental}
+            inspirationActive={inspirationEnabled && inspiration.length > 0 && inspoV6Ready}
+          />
         </section>
       )}
 
