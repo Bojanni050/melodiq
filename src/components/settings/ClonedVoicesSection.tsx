@@ -36,8 +36,9 @@ function sourceLabel(voice: ClonedVoice): string {
 /**
  * The list of APIMart personas this account has made. It exists next to the
  * Studio picker because the picker only shows the voices that are usable right
- * now — a failed clone or a voice from a track the user forgot about has no
- * place there, and there was no way to remove one at all.
+ * now — a voice from a track the user forgot about has no place there, and
+ * there was no way to remove one at all. Failed clones never reach this list:
+ * the API drops them, since a persona APIMart never made is not a voice.
  *
  * Deleting is local: APIMart has no documented persona delete call, so the row
  * (and the persona id with it) is all this can take away.
@@ -78,7 +79,14 @@ export default function ClonedVoicesSection() {
           .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
             if (!data?.voice) return;
-            setVoices((prev) => prev.map((v) => (v.id === data.voice.id ? { ...v, ...data.voice } : v)));
+            const updated: ClonedVoice = { ...voice, ...data.voice };
+            // A clone that failed at APIMart never becomes a voice, so it
+            // leaves the list instead of turning into a red row.
+            setVoices((prev) =>
+              updated.status === "failed"
+                ? prev.filter((v) => v.id !== voice.id)
+                : prev.map((v) => (v.id === voice.id ? updated : v))
+            );
           })
           .catch(() => {});
       }
@@ -145,7 +153,7 @@ export default function ClonedVoicesSection() {
           <h2 className="text-sm font-semibold mb-1">Cloned voices</h2>
           <p className="text-sm text-ink-dim">
             Personas APIMart extracted from your tracks or audio uploads. The Studio only offers the
-            ones that are ready; everything else lives here so you can see where it came from or
+            ones that are ready; this list keeps the rest so you can see where a voice came from or
             remove it.
           </p>
         </div>
