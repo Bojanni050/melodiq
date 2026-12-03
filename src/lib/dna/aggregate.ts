@@ -868,9 +868,11 @@ export function buildDnaProfile(
     }
 
     // Only tracks that recorded an answer count: pre-migration rows, other
-    // providers and instrumentals are null, not "no".
+    // providers and instrumentals are null, not "no". Plain count, like the
+    // instrumental share: "66% with your cloned voice" must mean 66% of the
+    // tracks, not a share skewed by how much those tracks were loved.
     if (!track.instrumental && track.ownVoice !== null) {
-      ownVoiceValues.push({ value: track.ownVoice ? 1 : 0, weight });
+      ownVoiceValues.push({ value: track.ownVoice ? 1 : 0, weight: 1 });
     }
 
     // Which voice actually sang it. Weighted like everything else, so a voice

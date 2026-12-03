@@ -356,3 +356,9 @@ Vervolg op `walkthrough2.md` (die sluit af op 997 regels). Nieuwe entries komen 
 - Findings: na de copy-fix las "66% with your cloned voice" nog steeds los van "gemeten op 116 tracks"; Bo wilde het percentage letterlijk afgezet zien tegen het aantal gesamplede tracks.
 - Conclusions: bij `kind === "ratio"` leest de caption nu als "van 116 gemeten tracks", zodat de balk en het percentage onmiskenbaar over die set gaan. Andere traits (tempo, energy, lijsten) houden "gemeten op N tracks", want daar is het getal geen aandeel. Bewust geen nieuwe teller in het schema: het kale percentage plus de noemer is genoeg, en de gewogen ratio blijft zo consistent met wat er staat.
 - Actions: `src/lib/i18n/messages/nl.ts` en `en.ts` (`dna.sourceShareOne`/`sourceShareMany` toegevoegd), `src/app/dna/page.tsx` kiest de caption op basis van `trait.kind`. Gevalideerd met `npm run build`; validated.
+
+## 2026-12-03 (Eigen stem telt tracks, niet populariteit)
+
+- Findings: `own_voice` was de enige ratio die met `sourceWeight` woog (rating/plays/leeftijd), terwijl de kaart hem als aandeel van de gemeten tracks presenteert ("66% ... van 116 gemeten tracks"). Een duimpje omhoog op een track met clone kon zo het percentage omhoog duwen zonder dat er een track bij kwam; 66% van 116 hoefde dus niet 77 tracks te zijn.
+- Conclusions: zelfde regel als `instrumental_share` en `love_rate`: een aandeel van de catalogus is een kale telling (`weight: 1`). Het percentage is nu letterlijk "zoveel van de N tracks waarin we het weten", en de caption eronder klopt tot op de track. De confidence blijft via coverage op het aantal gemeten tracks.
+- Actions: `src/lib/dna/aggregate.ts` (`ownVoiceValues` met `weight: 1` + uitleg in het commentaar); regressietest in `src/lib/__tests__/dna-aggregate.test.ts` (1 geliked met clone vs 3 afgekeurde zonder → 25%, niet opgeblazen door gewicht). `npm test` 629 + 1 expected fail, `npm run build` groen; validated.

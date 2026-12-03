@@ -312,6 +312,22 @@ describe("sourceWeight", () => {
     expect(own?.display).toBe("67% with your cloned voice");
   });
 
+  it("counts own voice per track, not by how much those tracks are loved", () => {
+    const result = buildDnaProfile(
+      [
+        makeTrack({ ownVoice: true, rating: "up", playCount: 5000 }),
+        makeTrack({ ownVoice: false, rating: "down" }),
+        makeTrack({ ownVoice: false }),
+        makeTrack({ ownVoice: false }),
+      ],
+      { now },
+    );
+
+    const own = trait(result, "own_voice");
+    expect(own?.valueNumber).toBeCloseTo(25, 1);
+    expect(own?.sourceCount).toBe(4);
+  });
+
   it("ranks favorite voices by how often the catalogue used them", () => {
     const voices = [
       { id: "voice-nova", name: "Nova", isSelected: true },
