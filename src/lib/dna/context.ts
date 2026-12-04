@@ -47,7 +47,9 @@ export type DnaContextInput = {
 };
 
 /**
- * Order matters: genres and tempo read first in a style string.
+ * Order matters: genres and tempo read first in a style string, and the
+ * instruments follow the pulse — identity, pulse, energy, palette — which is
+ * also the order a style prompt is built in elsewhere.
  *
  * Vocal gender and lyric language are deliberately absent. Both are decided
  * elsewhere: `vocalGender` travels to the provider as its own field, and the
@@ -60,6 +62,7 @@ const FRAGMENT_ORDER = [
   "genres",
   "tempo",
   "energy",
+  "signature_instruments",
   "instrumental_share",
   "atmospheres",
   "length",
@@ -99,6 +102,14 @@ const FRAGMENT_BUILDERS: Record<string, FragmentBuilder> = {
     if (trait.value >= 70) return "high energy";
     if (trait.value >= 40) return "mid energy";
     return "gentle energy";
+  },
+  signature_instruments: (trait) => {
+    // Two names already set a palette; the trait's third is usually the same
+    // section again ("acoustic guitar, electric guitar") and eats characters
+    // the style field itself needs. Lowercased to match the other fragments —
+    // the profile stores display casing for the DNA cards.
+    const instruments = parseList(trait.text).slice(0, 2);
+    return instruments.length > 0 ? instruments.join(", ").toLowerCase() : null;
   },
   instrumental_share: (trait) => {
     // Stored as a percentage (6 = 6%), like energy — not as a 0-1 fraction.

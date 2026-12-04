@@ -64,6 +64,37 @@ describe("buildDnaContext", () => {
     expect(text.endsWith("avoids trap")).toBe(true);
   });
 
+  it("names signature instruments right after the pulse", () => {
+    const text = buildDnaContext(
+      {
+        traits: [
+          trait({ key: "genres", text: list("indie pop") }),
+          trait({ key: "tempo", value: 84 }),
+          trait({ key: "energy", value: 72 }),
+          trait({ key: "signature_instruments", text: list("Piano", "Strings", "Drums") }),
+          trait({ key: "atmospheres", text: list("warm") }),
+        ],
+      },
+      "strong"
+    );
+
+    // Two instruments, lowercased, and before the atmospheres: the third name
+    // is usually the same section again and the cards keep their own casing.
+    expect(text).toBe("indie pop, 84 BPM, high energy, piano, strings, warm atmospheres");
+  });
+
+  it("leaves signature instruments out when the profile is not sure", () => {
+    const text = buildDnaContext(
+      {
+        traits: [
+          trait({ key: "signature_instruments", text: list("Piano"), confidence: 0.2 }),
+        ],
+      },
+      "strong"
+    );
+    expect(text).toBe("");
+  });
+
   it("leaves vocal gender and lyric language to the request", () => {
     const text = buildDnaContext({ traits: FULL_PROFILE }, "strong");
     expect(text).not.toContain("female vocals");
