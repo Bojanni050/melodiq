@@ -564,7 +564,7 @@ function buildHabitTraits(habits: DnaHabitProfile | null): DnaTrait[] {
         category: "habits",
         label: "Public by default",
         // Two totals instead of one entry per track: the split is already
-        // counted in SQL, and 1500 entries would only repeat the same number.
+        // counted in SQL, and a row per track would only repeat the same number.
         values: [
           { value: 1, weight: publicTracks },
           { value: 0, weight: habits.totalTracks - publicTracks },
