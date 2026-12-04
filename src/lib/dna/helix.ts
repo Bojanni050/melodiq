@@ -54,6 +54,8 @@ export type HelixTraitInput = {
   label: string;
   display: string;
   confidence: number;
+  /** How many tracks the trait rests on; shown in the 3D tooltip, not in SVG. */
+  sourceCount?: number;
   verdict?: string | null;
   direction?: string | null;
 };

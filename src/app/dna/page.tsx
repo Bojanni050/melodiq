@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import CalibrateModal from "@/components/dna/CalibrateModal";
-import DnaHelix from "@/components/dna/DnaHelix";
+import DnaHelixStage from "@/components/dna/DnaHelixStage";
 import ShareDnaCard from "@/components/dna/ShareDnaCard";
 import { useLocaleStore, useSidebarStore, useUserStore } from "@/lib/store";
 import { useT } from "@/hooks/useT";
@@ -574,6 +574,7 @@ export default function DnaPage() {
             label: labelKey ? t(labelKey) : trait.label,
             display: trait.display ?? "",
             confidence: trait.confidence,
+            sourceCount: trait.sourceCount,
             verdict: trait.verdict,
             direction: trait.direction,
           };
@@ -821,7 +822,7 @@ export default function DnaPage() {
                     </span>
                   </header>
                   <div className="px-2 py-3 sm:px-4">
-                    <DnaHelix
+                    <DnaHelixStage
                       traits={helixTraits}
                       categoryLabels={categoryLabels}
                       selectedKey={selectedTrait}

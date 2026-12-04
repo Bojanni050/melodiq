@@ -24,9 +24,7 @@ type Props = {
 
 /** Radians per ms: ~0.3 rad/s, one full turn in about 20 seconds. */
 const SPIN_SPEED = 0.0003;
-/** Gap between a bead and the start of its label pill. */
-const LABEL_OFFSET = 14;
-/** Label column width left of the canvas edge. */
+/** Gap between the helix and the start of the label column. */
 const LABEL_MAX_WIDTH = HELIX_WIDTH - HELIX_LABEL_X - 6;
 const PILL_HEIGHT = 26;
 
@@ -85,7 +83,6 @@ export default function DnaHelix({ traits, categoryLabels, onSelect, selectedKey
     [scene]
   );
   const labelByKey = useMemo(() => new Map(labels.map((label) => [label.key, label])), [labels]);
-
   const farSegments = useMemo(() => scene.segments.filter((segment) => segment.depth < 0), [scene]);
   const nearSegments = useMemo(() => scene.segments.filter((segment) => segment.depth >= 0), [scene]);
 
@@ -379,15 +376,16 @@ export default function DnaHelix({ traits, categoryLabels, onSelect, selectedKey
           );
         })}
 
-        {/* Labels last: pills over everything, hugging the bead they belong to. */}
+        {/* Labels last: pills over everything, in one column at the right. */}
         {scene.nodes.map((node) => {
           const color = dnaCategoryColor(node.category);
           const near = (node.depth + 1) / 2;
           const isSelected = node.key === selectedKey;
           const metrics = labelByKey.get(node.key);
           if (!metrics) return null;
-          const startX =
-            Math.max(node.x + nodeRadius(node.depth), node.back.x + nodeRadius(-node.depth)) + LABEL_OFFSET;
+          // A fixed column, not one that hugs each bead: hugging made the pills
+          // zigzag with the helix phase and cover the strands on the left side.
+          const startX = HELIX_LABEL_X;
           return (
             <g
               key={`label-${node.key}`}
