@@ -131,7 +131,7 @@ export default function CoverTrackDialog({ isOpen, onClose, track, onStarted }: 
     setError(null);
 
     try {
-      const res = await fetch(`/api/tracks/${track.id}/cover`, {
+      const res = await fetch(`/api/tracks/${track.id}/style-cover`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
