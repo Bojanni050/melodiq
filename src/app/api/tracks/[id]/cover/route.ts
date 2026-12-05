@@ -6,7 +6,60 @@ import { requireAuth } from "@/lib/require-auth";
 import { createApimartCover } from "@/lib/providers/apimart";
 import { apimartAudioIndexForJobId } from "@/lib/apimart-wav";
 import { isApimartCoverVersion } from "@/lib/providers/apimart-cover";
+import { getCachedCover, coverResponse } from "@/lib/cover-cache";
 import { logApi } from "@/lib/logger";
+
+/**
+ * Serves the track's current cover art as an image.
+ *
+ * The DB (`tracks.coverUrl`) and the card grid both point here, so this route
+ * carries two unrelated responsibilities: GET = the image, POST = Style Cover.
+ * The image handler was lost once when the POST was added and every card
+ * started 405ing, so keep both in this file.
+ */
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const { userId } = auth;
+
+  const result = await db
+    // Projected: this route runs once per visible card, and the tracks row
+    // carries multi-KB lyrics/DNA blobs that nothing here reads.
+    .select({ s3KeyCover: tracks.s3KeyCover, s3KeyCoverThumb: tracks.s3KeyCoverThumb })
+    .from(tracks)
+    .where(and(eq(tracks.id, id), eq(tracks.userId, userId)));
+
+  if (result.length === 0) {
+    return NextResponse.json({ error: "Track not found" }, { status: 404 });
+  }
+
+  const track = result[0];
+  if (!track.s3KeyCover) {
+    return NextResponse.json({ error: "No cover art available" }, { status: 404 });
+  }
+
+  const isThumb = new URL(request.url).searchParams.get("thumb") === "1";
+  const s3Key = isThumb && track.s3KeyCoverThumb ? track.s3KeyCoverThumb : track.s3KeyCover;
+
+  try {
+    const cover = await getCachedCover(s3Key);
+    return coverResponse(request, cover, "private");
+  } catch (error: any) {
+    console.error(`[cover-cache] failed for track ${id}:`, error?.message ?? error);
+    // Return a cacheable 404 so the browser stops retrying on every poll
+    return NextResponse.json(
+      { error: "Cover not found" },
+      {
+        status: 404,
+        headers: { "Cache-Control": "private, max-age=300" },
+      }
+    );
+  }
+}
 
 /**
  * Re-sings a finished APIMart track in a different style (Style Cover).
