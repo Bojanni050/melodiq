@@ -103,6 +103,7 @@ export default function PlaylistDetailPage() {
   const [editingDescription, setEditingDescription] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState("");
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [pendingDeletePlaylist, setPendingDeletePlaylist] = useState(false);
 
   const fetchTracks = useCallback(async (activeCheck?: () => boolean) => {
     if (activeCheck && !activeCheck()) return;
@@ -547,6 +548,13 @@ export default function PlaylistDetailPage() {
     router.push(`/releases/${releaseId}`);
   }
 
+  function handleDeletePlaylist() {
+    if (!selectedPlaylist) return;
+    deletePlaylist(selectedPlaylist.id);
+    setPendingDeletePlaylist(false);
+    router.push("/playlists");
+  }
+
   const coverUrl =
     currentTrack?.coverUrl ||
     (currentTrack?.s3KeyCover ? `/api/tracks/${currentTrack.id}/cover` : null);
@@ -785,6 +793,19 @@ export default function PlaylistDetailPage() {
                                   className="block w-full px-3.5 py-2 text-left text-sm text-ink/75 transition-colors hover:bg-white/10 hover:text-ink"
                                 >
                                   {t("playlists.convertToRelease")}
+                                </button>
+                              </>
+                            )}
+
+                            {!selectedPlaylist.isSystem && (
+                              <>
+                                <div className="my-1 border-t border-line" />
+                                <button
+                                  type="button"
+                                  onClick={() => { setPendingDeletePlaylist(true); setMoreMenuOpen(false); }}
+                                  className="block w-full px-3.5 py-2 text-left text-sm text-red-300 transition-colors hover:bg-red-500/10 hover:text-red-200"
+                                >
+                                  {t("playlists.deletePlaylist")}
                                 </button>
                               </>
                             )}
@@ -1179,6 +1200,38 @@ export default function PlaylistDetailPage() {
                 })}
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {pendingDeletePlaylist && selectedPlaylist && (
+        <div className="fixed inset-0 z-70 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t("playlists.cancelDeletePlaylist")}
+            onClick={() => setPendingDeletePlaylist(false)}
+            className="absolute inset-0 bg-black/65"
+          />
+          <div className="relative w-full max-w-[420px]  border border-line bg-surface p-5 shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
+            <h3 className="text-lg font-semibold text-ink">{t("playlists.deletePlaylistTitle")}</h3>
+            <p className="mt-2 text-sm text-ink-muted">
+              {t("playlists.deletePlaylistBody", { name: selectedPlaylist.name })}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeletePlaylist(false)}
+                className="h-10 rounded-full bg-white/8 px-4 text-sm font-medium text-ink-muted transition-colors hover:bg-white/14"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={handleDeletePlaylist}
+                className="h-10 rounded-full bg-red-500/80 px-4 text-sm font-medium text-ink transition-colors hover:bg-red-500"
+              >
+                {t("playlists.delete")}
+              </button>
+            </div>
           </div>
         </div>
       )}
