@@ -727,10 +727,12 @@ const DEFAULT_AUDIO_MODEL: Record<LLMProvider, string> = {
   // DeepInfra serves Gemini through its OpenAI-compatible endpoint and accepts
   // `input_audio` parts (verified with a 4.5 MB request).
   deepinfra: "google/gemini-3.5-flash",
-  // Hopscotch's model catalog advertises audio for several models, but the
-  // platform itself refuses to meter audio input (see toAudioProviderError),
-  // so this id only matters if that ever changes.
-  hopscotch: "google/gemini-3.5-flash",
+  // Hopscotch forwards audio only to the Gemini models whose published prices
+  // cover audio in every tier — today that is 3.1 Flash Lite alone (verified:
+  // vertex-ai/gemini-3.1-flash-lite answers 200 with `input_audio`, while
+  // 3.5/3.8-flash are refused as "not metered"). Everything else needs a
+  // provider that takes audio directly, e.g. DeepInfra.
+  hopscotch: "vertex-ai/gemini-3.1-flash-lite",
 };
 
 interface AudioProviderConfig {
@@ -846,10 +848,16 @@ function toAudioProviderError(config: AudioProviderConfig, error: any): Error {
     "request failed";
 
   if ((status === 400 || status === 404 || status === 422) && /\baudio\b/i.test(apiMessage)) {
+    // Hopscotch only forwards audio on Gemini 3.1 Flash Lite; every other model
+    // it lists (even ones its catalog tags audio-capable) is refused because the
+    // platform cannot bill audio for it yet. Say so, since the 400 itself only
+    // says "not metered yet".
+    const hint =
+      config.provider === "hopscotch"
+        ? "Hopscotch only forwards audio to Gemini 3.1 Flash Lite (vertex-ai/gemini-3.1-flash-lite) — its other models, including ones its catalog marks audio-capable, are refused."
+        : "Pick a provider and model that accept audio — DeepInfra (google/gemini-3.5-flash) is verified.";
     return new Error(
-      `${config.provider} (${config.model}) rejected the audio input: ${apiMessage} ` +
-        `Advanced DNA needs a provider and model that accept audio — switch ADVANCED_LLM_PROVIDER ` +
-        `to DeepInfra (google/gemini-3.5-flash) or use an OpenRouter key with audio credit.`
+      `${config.provider} (${config.model}) rejected the audio input: ${apiMessage} ${hint}`
     );
   }
 

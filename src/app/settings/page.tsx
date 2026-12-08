@@ -701,8 +701,15 @@ export default function SettingsPage() {
   // so Advanced DNA can be routed there too.
   const filteredDeepInfraModelsForAdvancedDna = audioCapableModels(filteredDeepInfraModels);
   // Hopscotch's catalog records an explicit audio capability per model, so the
-  // same filter applies there.
-  const filteredHopscotchModelsForAdvancedDna = audioCapableModels(filteredHopscotchModels);
+  // same filter applies there — but the platform only forwards audio to Gemini
+  // 3.1 Flash Lite (its prices are the only ones covering audio), so offering
+  // the rest would reproduce the exact 400 this filter exists to prevent.
+  const hopscotchAdvancedDnaModels = audioCapableModels(filteredHopscotchModels);
+  const hopscotchAudioModels = hopscotchAdvancedDnaModels.filter((m) =>
+    m.id.includes("gemini-3.1-flash-lite")
+  );
+  const filteredHopscotchModelsForAdvancedDna =
+    hopscotchAudioModels.length > 0 ? hopscotchAudioModels : hopscotchAdvancedDnaModels;
 
   const musicProviders = PROVIDERS.filter((p) => ["lyria", "poyo", "tempolor", "musicgpt", "mureka", "apiframe", "apimart", "quicklrc", "elevenlabs"].includes(p.id));
   const llmProviders = PROVIDERS.filter((p) => ["openrouter", "openai", "edenai", "deepinfra", "hopscotch"].includes(p.id));

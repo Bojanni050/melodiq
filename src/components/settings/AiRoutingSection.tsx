@@ -310,7 +310,7 @@ export default function AiRoutingSection({
               <option value="openai">OpenAI</option>
               <option value="edenai">Eden AI</option>
               <option value="deepinfra">DeepInfra</option>
-              <option value="hopscotch">Hopscotch (no audio)</option>
+              <option value="hopscotch">Hopscotch (audio: 3.1 Flash Lite)</option>
             </select>
             <p className="text-xs text-ink-dim mt-1">
               Used by Advanced Track DNA, which listens to the actual audio (alongside the lyrics and style
@@ -319,9 +319,11 @@ export default function AiRoutingSection({
             </p>
             {values.ADVANCED_LLM_PROVIDER === "hopscotch" && (
               <p className="mt-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs leading-relaxed text-amber-300">
-                Hopscotch&apos;s platform doesn&apos;t meter audio input, so it rejects every audio request with
-                HTTP 400 — Advanced DNA can&apos;t run there, even with a model its catalog lists as
-                audio-capable. Pick DeepInfra (google/gemini-3.5-flash) or OpenRouter.
+                Hopscotch only forwards audio to <span className="font-mono">vertex-ai/gemini-3.1-flash-lite</span>{" "}
+                (a Gemini model whose published prices cover audio). Every other model is refused with HTTP 400 —
+                including ones whose catalog entry says audio-capable, because the platform can&apos;t bill audio
+                for them yet. DeepInfra&apos;s <span className="font-mono">google/gemini-3.5-flash</span> is the
+                stronger alternative.
               </p>
             )}
           </div>
