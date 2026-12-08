@@ -19,7 +19,8 @@
     "script:backfill-tempo": "tsx --tsconfig tsconfig.json scripts/backfill-tempo.ts",
     "script:rebuild-dna": "tsx --tsconfig tsconfig.json scripts/rebuild-dna.ts",
     "script:grant-first-admin": "tsx --tsconfig tsconfig.json scripts/grant-first-admin.ts",
-    "script:cleanup-voice-samples": "tsx --tsconfig tsconfig.json scripts/cleanup-voice-samples.ts"
+    "script:cleanup-voice-samples": "tsx --tsconfig tsconfig.json scripts/cleanup-voice-samples.ts",
+    "script:cleanup-workspaces": "tsx --tsconfig tsconfig.json scripts/cleanup-workspaces.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1045.0",
