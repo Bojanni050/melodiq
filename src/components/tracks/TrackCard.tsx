@@ -1536,6 +1536,11 @@ const TrackCard = memo(function TrackCard({
               }
               uploadingWav={actions.uploadingWav}
               uploadWavResult={actions.uploadWavResult}
+              onReplaceAudioFile={
+                track.status === "done" ? actions.handleReplaceAudioFile : undefined
+              }
+              replacingAudio={actions.replacingAudio}
+              replaceAudioResult={actions.replaceAudioResult}
               onConvertMp3Click={
                 track.status === "done" && !effectiveS3KeyMp3 && effectiveFormat !== "mp3"
                   ? handleConvertMp3

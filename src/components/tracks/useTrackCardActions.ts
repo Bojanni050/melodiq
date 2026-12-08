@@ -65,6 +65,8 @@ export function useTrackCardActions({
   const [showReleasePickerDialog, setShowReleasePickerDialog] = useState(false);
   const [uploadingWav, setUploadingWav] = useState(false);
   const [uploadWavResult, setUploadWavResult] = useState<"success" | "error" | null>(null);
+  const [replacingAudio, setReplacingAudio] = useState(false);
+  const [replaceAudioResult, setReplaceAudioResult] = useState<"success" | "error" | null>(null);
 
   useEffect(() => {
     function handleCoverRegenerated(event: Event) {
@@ -403,6 +405,40 @@ export function useTrackCardActions({
     }
   }
 
+  /**
+   * Vervangt het audiobestand van deze track. POST naar
+   * /api/tracks/[id]/replace-audio; de route wist de oude audio en al zijn
+   * afgeleiden, dus een re-fetch is daarna verplicht om de player de nieuwe
+   * stream-URL (met nieuwe cachetoken) te laten gebruiken.
+   */
+  async function handleReplaceAudioFile(file: File) {
+    if (replacingAudio) return;
+    setReplacingAudio(true);
+    setReplaceAudioResult(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`/api/tracks/${track.id}/replace-audio`, {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) {
+        console.error(`Failed to replace audio: HTTP ${res.status}`, await res.json().catch(() => null));
+        setReplaceAudioResult("error");
+      } else {
+        setReplaceAudioResult("success");
+        window.dispatchEvent(new CustomEvent("tracks-changed"));
+        window.dispatchEvent(new CustomEvent("melodiq:track-updated", { detail: { trackId: track.id } }));
+      }
+    } catch (error) {
+      console.error("Failed to replace audio:", error);
+      setReplaceAudioResult("error");
+    } finally {
+      setReplacingAudio(false);
+      setTimeout(() => setReplaceAudioResult(null), 4000);
+    }
+  }
+
   return {
     // state
     downloading, deleting, confirmDelete, setConfirmDelete,
@@ -422,11 +458,13 @@ export function useTrackCardActions({
     workspaceMenuOpen, setWorkspaceMenuOpen,
     showReleasePickerDialog, setShowReleasePickerDialog,
     uploadingWav, uploadWavResult,
+    replacingAudio, replaceAudioResult,
     // handlers
     executeDelete, handleDelete, handleHide,
     handleRegenerateCover,
     handleRegenerateTitle,
     handleUploadWavFile,
+    handleReplaceAudioFile,
     handleRating,
     handleVote,
     handleDownload,

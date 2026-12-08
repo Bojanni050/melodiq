@@ -226,6 +226,11 @@ export default function TrackOptionsMenu({
         }
         uploadingWav={actions.uploadingWav}
         uploadWavResult={actions.uploadWavResult}
+        onReplaceAudioFile={
+          track.status === "done" ? actions.handleReplaceAudioFile : undefined
+        }
+        replacingAudio={actions.replacingAudio}
+        replaceAudioResult={actions.replaceAudioResult}
         onHideClick={onHideClick}
         onArchiveClick={onArchiveClick}
         onGoToTrackClick={onGoToTrackClick}

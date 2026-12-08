@@ -19,6 +19,14 @@ export async function GET(
   const { id } = await params;
   const { searchParams } = new URL(request.url);
   const hd = searchParams.get("hd") === "true";
+  // De player plakt een versietoken (`?v=`) op de stream-URL, afgeleid van de
+  // s3-keys (audioVersionToken). Zonder token kan een URL na een vervanging van
+  // de audio (replace-audio) nog maanden naar de oude bytes wijzen, want
+  // hieronder staat `immutable` met een jaar. Alleen tokenized requests mogen
+  // dus lang cachen; de rest revalideert.
+  const cacheControl = searchParams.has("v")
+    ? "private, max-age=31536000, immutable"
+    : "private, max-age=300";
 
   const auth = await requireAuth();
   if (auth instanceof NextResponse) return auth;
@@ -84,7 +92,7 @@ export async function GET(
             ...(rangedLength ? { "Content-Length": rangedLength } : {}),
             ...(rangedContentRange ? { "Content-Range": rangedContentRange } : {}),
             "Accept-Ranges": "bytes",
-            "Cache-Control": "private, max-age=31536000, immutable",
+            "Cache-Control": cacheControl,
             "x-melodiq-audio-format": fmt,
             "x-melodiq-audio-source": "s3",
             "x-melodiq-audio-cache-state": "miss",
@@ -164,7 +172,7 @@ export async function GET(
             "Content-Length": String(chunkSize),
             "Content-Range": `bytes ${start}-${end}/${fileSize}`,
             "Accept-Ranges": "bytes",
-            "Cache-Control": "private, max-age=31536000, immutable",
+            "Cache-Control": cacheControl,
             "x-melodiq-audio-format": fmt,
             "x-melodiq-audio-source": "s3",
             "x-melodiq-audio-cache-state": "miss",
@@ -191,7 +199,7 @@ export async function GET(
           "Content-Length": String(chunkSize),
           "Content-Range": `bytes ${start}-${end}/${fileSize}`,
           "Accept-Ranges": "bytes",
-          "Cache-Control": "private, max-age=31536000, immutable",
+          "Cache-Control": cacheControl,
           "x-melodiq-audio-format": fmt,
           "x-melodiq-audio-source": "cache",
           "x-melodiq-audio-cache-state": cacheState,
@@ -214,7 +222,7 @@ export async function GET(
         "Content-Type": contentType,
         "Content-Length": String(fileSize),
         "Accept-Ranges": "bytes",
-        "Cache-Control": "private, max-age=31536000, immutable",
+        "Cache-Control": cacheControl,
         "x-melodiq-audio-format": fmt,
         "x-melodiq-audio-source": "cache",
         "x-melodiq-audio-cache-state": cacheState,

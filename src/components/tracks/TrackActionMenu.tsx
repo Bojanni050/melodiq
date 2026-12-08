@@ -47,6 +47,10 @@ interface TrackActionMenuProps {
   onUploadWavFile?: (file: File) => void;
   uploadingWav?: boolean;
   uploadWavResult?: "success" | "error" | null;
+  /** Vervangt het audiobestand van deze track (fout/hik in de oorspronkelijke upload) */
+  onReplaceAudioFile?: (file: File) => void;
+  replacingAudio?: boolean;
+  replaceAudioResult?: "success" | "error" | null;
   onConvertMp3Click?: () => void;
   convertingMp3?: boolean;
   convertMp3Result?: "success" | "error" | null;
@@ -142,6 +146,9 @@ export default function TrackActionMenu({
   onUploadWavFile,
   uploadingWav,
   uploadWavResult,
+  onReplaceAudioFile,
+  replacingAudio,
+  replaceAudioResult,
   onConvertMp3Click,
   convertingMp3,
   convertMp3Result,
@@ -170,6 +177,7 @@ export default function TrackActionMenu({
   const [showCoverManager, setShowCoverManager] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const wavFileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceAudioInputRef = useRef<HTMLInputElement | null>(null);
   const allPlaylists = usePlaylistStore((state) => state.playlists);
   // System playlists (e.g. Master Tracks) are auto-managed — tracks can't be
   // manually removed from them, so they never show up in this list.
@@ -511,7 +519,7 @@ export default function TrackActionMenu({
               )}
             </MenuSection>
           )}
-          {(onRetryWavClick || (onUploadWavFile && !track.s3KeyHd) || onConvertMp3Click) && (
+          {(onRetryWavClick || (onUploadWavFile && !track.s3KeyHd) || onConvertMp3Click || onReplaceAudioFile) && (
             <MenuSection
               label="Audio format"
               open={openSection === "format"}
@@ -592,6 +600,46 @@ export default function TrackActionMenu({
                         ? "Mislukt — probeer opnieuw"
                         : "Converteer naar MP3 320k"}
                 </button>
+              )}
+              {onReplaceAudioFile && (
+                <>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      // Menu blijft open: het uploaden en de uitslag horen
+                      // zichtbaar te blijven, net als bij de WAV-upload.
+                      replaceAudioInputRef.current?.click();
+                    }}
+                    disabled={replacingAudio}
+                    className={`w-full text-left px-2.5 py-1.5 mt-0.5 rounded text-sm hover:bg-white/5 disabled:cursor-not-allowed ${
+                      replaceAudioResult === "error" ? "text-red-300" : replaceAudioResult === "success" ? "text-emerald-300" : "text-ink-muted"
+                    } disabled:opacity-50`}
+                  >
+                    {replacingAudio
+                      ? "Audio vervangen..."
+                      : replaceAudioResult === "success"
+                        ? "Audio vervangen ✓"
+                        : replaceAudioResult === "error"
+                          ? "Mislukt — probeer opnieuw"
+                          : "Audio vervangen"}
+                  </button>
+                  <input
+                    ref={replaceAudioInputRef}
+                    type="file"
+                    accept=".mp3,.wav,.flac,.ogg,audio/mpeg,audio/wav,audio/x-wav,audio/flac,audio/ogg"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      // Onomkeerbaar: de oude audio en al zijn afgeleiden gaan
+                      // weg. Vraag het daarom expliciet voordat we uploaden.
+                      if (!window.confirm("Audio vervangen? De huidige audioversie wordt definitief vervangen.")) return;
+                      onReplaceAudioFile(file);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                </>
               )}
             </MenuSection>
           )}
