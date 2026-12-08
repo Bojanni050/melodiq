@@ -117,10 +117,12 @@ Environment variables are loaded from `.env.production`.
 
 ### GitHub Actions
 
-The repo includes an automated deploy workflow (`.github/workflows/deploy to vps.yml`) that:
-1. Connects via SSH
-2. Pulls the latest changes
-3. Rebuilds and restarts Docker containers
+Deploying happens only through the workflow in `.github/workflows/deploy to vps - melodiq.yml`, which runs on every push to `main` (or manually via *Run workflow*). It:
+1. Connects via SSH (`SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` secrets)
+2. Resets the checkout to `origin/main` and keeps the server's `.env`
+3. Rebuilds and restarts the Docker containers
+
+Do not run a manual `docker compose up --build` on the VPS while that workflow is running: two `compose up` calls collide on the container name and the CI run fails.
 
 ---
 
