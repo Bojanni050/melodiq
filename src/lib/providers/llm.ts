@@ -717,16 +717,20 @@ Rules:
 // model, so it bypasses callLLM's text-only request body and builds its own
 // — but it still follows the "advanced" purpose provider/key/model settings
 // like everything else, so switching ADVANCED_LLM_PROVIDER is respected.
+// Kept in step with each provider's live catalog: 2.5 Flash was retired from
+// OpenRouter in 2026 and is no longer served by DeepInfra either, so the old
+// default turned a settings-less install into an opaque 404/400.
 const DEFAULT_AUDIO_MODEL: Record<LLMProvider, string> = {
-  openrouter: "google/gemini-2.5-flash",
+  openrouter: "google/gemini-3.1-flash-lite",
   edenai: "google/gemini-2.5-flash",
   openai: "gpt-4o-audio-preview",
-  // DeepInfra serves Gemini through its OpenAI-compatible endpoint and tags it
-  // with "input-audio", so the same model works as a safe audio fallback.
-  // Hopscotch routes to the same multimodal models (e.g. Gemini 2.5 Flash),
-  // which accepts audio input through the OpenAI-compatible content shape.
-  deepinfra: "google/gemini-2.5-flash",
-  hopscotch: "google/gemini-2.5-flash",
+  // DeepInfra serves Gemini through its OpenAI-compatible endpoint and accepts
+  // `input_audio` parts (verified with a 4.5 MB request).
+  deepinfra: "google/gemini-3.5-flash",
+  // Hopscotch's model catalog advertises audio for several models, but the
+  // platform itself refuses to meter audio input (see toAudioProviderError),
+  // so this id only matters if that ever changes.
+  hopscotch: "google/gemini-3.5-flash",
 };
 
 interface AudioProviderConfig {
@@ -822,6 +826,39 @@ async function resolveAudioProviderConfig(purpose: LLMPurpose): Promise<AudioPro
 }
 
 /**
+ * Audio requests fail with a 400 for reasons the plain axios message hides: the
+ * model has no audio input, or the router's platform refuses to meter audio at
+ * all. Hopscotch's wording is the clearest example:
+ *
+ *   "messages" asks the provider for something this platform does not meter
+ *   yet (… audio …). Remove it, or send the request on your own provider key.
+ *
+ * Those are configuration problems the user can fix, so the message names the
+ * setting to change instead of surfacing a bare "HTTP 400".
+ */
+function toAudioProviderError(config: AudioProviderConfig, error: any): Error {
+  const status = error?.response?.status;
+  const data = error?.response?.data;
+  const apiMessage =
+    (typeof data === "object" && data && (data?.error?.message || data?.message)) ||
+    (typeof data === "string" && data.trim()) ||
+    error?.message ||
+    "request failed";
+
+  if ((status === 400 || status === 404 || status === 422) && /\baudio\b/i.test(apiMessage)) {
+    return new Error(
+      `${config.provider} (${config.model}) rejected the audio input: ${apiMessage} ` +
+        `Advanced DNA needs a provider and model that accept audio — switch ADVANCED_LLM_PROVIDER ` +
+        `to DeepInfra (google/gemini-3.5-flash) or use an OpenRouter key with audio credit.`
+    );
+  }
+
+  return new Error(
+    `${config.provider} (${config.model}) audio request failed${status ? ` (HTTP ${status})` : ""}: ${apiMessage}`
+  );
+}
+
+/**
  * Sends audio (+ optional extra text) to whichever provider/model is
  * configured for `purpose`, following the same provider settings as callLLM.
  * Returns the raw model text (caller parses it); throws on any failure so
@@ -867,6 +904,10 @@ export async function callLLMWithAudio(
       config.url,
       {
         model: config.model,
+        // Eden AI reserves the model's full output ceiling (65536 tokens) when
+        // max_tokens is absent and rejects the call as insufficient credit;
+        // 6000 leaves room for a thinking model's reasoning plus the JSON.
+        max_tokens: 6000,
         messages: [
           { role: "system", content: systemPrompt },
           {
@@ -906,7 +947,7 @@ export async function callLLMWithAudio(
       statusCode: (axios.isAxiosError(e) && e.response?.status) || 500,
       duration: Date.now() - startedAt,
     });
-    throw e;
+    throw toAudioProviderError(config, e);
   }
 
   await logLlmCall({

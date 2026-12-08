@@ -72,6 +72,7 @@ export default function TrackDnaPanel({
   advancedDnaResult,
   advancedDnaRunning,
   advancedDnaLoading,
+  advancedDnaError,
   onRunAdvancedDna,
   trackStatus,
   onReanalyzeAudio,
@@ -84,6 +85,8 @@ export default function TrackDnaPanel({
   /** True while the stored analysis is being read — keeps the panel from
    *  showing "nothing here yet" (and inviting a re-run) for that moment. */
   advancedDnaLoading?: boolean;
+  /** Why the last run failed (provider that can't take audio, bad model, …). */
+  advancedDnaError?: string | null;
   onRunAdvancedDna?: () => void;
   trackStatus?: string;
   onReanalyzeAudio?: () => void;
@@ -266,6 +269,12 @@ export default function TrackDnaPanel({
 
           {advancedDnaRunning && !advancedDnaResult && (
             <p className="text-xs text-ink-dim italic">Running advanced analysis…</p>
+          )}
+
+          {advancedDnaError && !advancedDnaRunning && (
+            <p className="rounded border border-red-500/40 bg-red-500/10 px-2.5 py-2 text-xs leading-relaxed text-red-300">
+              {advancedDnaError}
+            </p>
           )}
 
           {advancedDnaLoading && !advancedDnaResult && !advancedDnaRunning && (

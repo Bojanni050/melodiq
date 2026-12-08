@@ -46,6 +46,9 @@ export default function ArchivePage() {
   const [togglingPublishIds, setTogglingPublishIds] = useState<Set<string>>(new Set());
   const [advancedDnaRunningIds, setAdvancedDnaRunningIds] = useState<Set<string>>(new Set());
   const [advancedDnaResults, setAdvancedDnaResults] = useState<Record<string, { summary: string | null; lyricsAnalysis: string | null; compositionAnalysis: string | null; tips: string[]; compositionScore?: number | null; vocalScore?: number | null; productionScore?: number | null; overallScore?: number | null } | null>>({});
+  // Why the last run for an entry failed, keyed by archive entry id, so the
+  // panel can show the provider's reason instead of nothing happening.
+  const [advancedDnaErrors, setAdvancedDnaErrors] = useState<Record<string, string>>({});
 
   const [activeTab, setActiveTab] = useState<MasterTracksTab>("master");
   const [allTracks, setAllTracks] = useState<TrackItem[]>([]);
@@ -317,10 +320,19 @@ export default function ArchivePage() {
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         console.error(`Failed advanced DNA analysis: HTTP ${res.status}`, body);
+        setAdvancedDnaErrors((prev) => ({
+          ...prev,
+          [entry.id]: typeof body?.error === "string" ? body.error : `Advanced analysis failed (HTTP ${res.status}).`,
+        }));
         return;
       }
       const data = await res.json();
       setAdvancedDnaResults((prev) => ({ ...prev, [entry.id]: data }));
+      setAdvancedDnaErrors((prev) => {
+        const next = { ...prev };
+        delete next[entry.id];
+        return next;
+      });
       // Refreshes the expanded Track DNA panel, if open, without a reload.
       setDnaRefreshKeys((prev) => ({ ...prev, [entry.trackId!]: (prev[entry.trackId!] ?? 0) + 1 }));
     } catch (error) {
@@ -380,11 +392,21 @@ export default function ArchivePage() {
         : `/api/tracks/${entry.trackId}/analyze-advanced`;
       const res = await fetch(url, { method: "POST" });
       if (!res.ok) {
-        console.error(`Failed advanced DNA: HTTP ${res.status}`);
+        const body = await res.json().catch(() => null);
+        console.error(`Failed advanced DNA: HTTP ${res.status}`, body);
+        setAdvancedDnaErrors((prev) => ({
+          ...prev,
+          [entry.id]: typeof body?.error === "string" ? body.error : `Advanced analysis failed (HTTP ${res.status}).`,
+        }));
         return;
       }
       const data = await res.json();
       setAdvancedDnaResults((prev) => ({ ...prev, [entry.id]: data }));
+      setAdvancedDnaErrors((prev) => {
+        const next = { ...prev };
+        delete next[entry.id];
+        return next;
+      });
     } catch (error) {
       console.error("Failed advanced DNA:", error);
     } finally {
@@ -786,6 +808,7 @@ export default function ArchivePage() {
                             trackStatus="done"
                             advancedDnaResult={advancedDnaResults[entry.id] ?? null}
                             advancedDnaRunning={advancedDnaRunningIds.has(entry.id)}
+                            advancedDnaError={advancedDnaErrors[entry.id] ?? null}
                             onRunAdvancedDna={() => void handleAdvancedDna(entry)}
                           />
                         )}

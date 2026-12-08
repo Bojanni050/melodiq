@@ -310,13 +310,20 @@ export default function AiRoutingSection({
               <option value="openai">OpenAI</option>
               <option value="edenai">Eden AI</option>
               <option value="deepinfra">DeepInfra</option>
-              <option value="hopscotch">Hopscotch</option>
+              <option value="hopscotch">Hopscotch (no audio)</option>
             </select>
             <p className="text-xs text-ink-dim mt-1">
               Used by Advanced Track DNA, which listens to the actual audio (alongside the lyrics and style
               prompt) to produce a lyrics analysis, a composition/mix critique, and tips — needs an
               audio-input-capable model.
             </p>
+            {values.ADVANCED_LLM_PROVIDER === "hopscotch" && (
+              <p className="mt-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs leading-relaxed text-amber-300">
+                Hopscotch&apos;s platform doesn&apos;t meter audio input, so it rejects every audio request with
+                HTTP 400 — Advanced DNA can&apos;t run there, even with a model its catalog lists as
+                audio-capable. Pick DeepInfra (google/gemini-3.5-flash) or OpenRouter.
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-ink-dim mb-1">LyricIQ provider</label>

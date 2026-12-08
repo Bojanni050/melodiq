@@ -75,7 +75,18 @@ export async function POST(
   const url = new URL(request.url);
   const forceRefresh = url.searchParams.get("refresh") === "true";
 
-  const analysis = await analyzeAdvancedDna(id, { forceRefresh });
+  let analysis;
+  try {
+    analysis = await analyzeAdvancedDna(id, { forceRefresh });
+  } catch (error) {
+    // Surface why it failed (provider without audio input, bad model, invalid
+    // JSON) — the panel shows this text, and "Advanced analysis failed" alone
+    // left the real cause buried in the server log.
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Advanced analysis failed" },
+      { status: 502 }
+    );
+  }
   if (!analysis) {
     return NextResponse.json({ error: "Advanced analysis failed" }, { status: 502 });
   }

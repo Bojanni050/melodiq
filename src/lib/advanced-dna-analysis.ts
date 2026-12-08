@@ -161,6 +161,12 @@ Rules:
     return result;
   } catch (error) {
     warn(`[advanced-dna] analysis failed for track ${trackId}:`, error);
-    return null;
+    // The route reports the reason to the user, so the provider's own message
+    // (translated by toAudioProviderError) must survive instead of becoming a
+    // generic 502. A failed JSON.parse is the one failure worth rewording.
+    if (error instanceof SyntaxError) {
+      throw new Error("The model returned a response that wasn't valid JSON — try again or switch Advanced DNA model.");
+    }
+    throw error instanceof Error ? error : new Error(String(error));
   }
 }

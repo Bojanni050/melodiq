@@ -344,6 +344,7 @@ const TrackCard = memo(function TrackCard({
       // "loading" instead of showing the empty state and inviting a re-run.
       const [advancedDnaLoading, setAdvancedDnaLoading] = useState(false);
       const [advancedDnaLoaded, setAdvancedDnaLoaded] = useState(false);
+      const [advancedDnaError, setAdvancedDnaError] = useState<string | null>(null);
 
       // Pull the stored analysis body the first time the panel is opened.
       // Runs for every track, not just the ones the list flagged: the flag is a
@@ -373,18 +374,26 @@ const TrackCard = memo(function TrackCard({
 
       async function handleAdvancedDna() {
         setAdvancedDnaRunning(true);
+        setAdvancedDnaError(null);
         try {
           const url = hasAdvancedDna
             ? `/api/tracks/${track.id}/analyze-advanced?refresh=true`
             : `/api/tracks/${track.id}/analyze-advanced`;
           const res = await fetch(url, { method: "POST" });
-          if (!res.ok) return;
+          if (!res.ok) {
+            const body = await res.json().catch(() => null);
+            setAdvancedDnaError(
+              typeof body?.error === "string" ? body.error : `Advanced analysis failed (HTTP ${res.status}).`
+            );
+            return;
+          }
           const data = await res.json();
           if (!isForExpectedTrack(data?.trackId, track.id, "analyze-advanced")) return;
           setAdvancedDnaResult(data);
           setDnaRefreshKey((key) => key + 1);
         } catch (error) {
           console.error("Failed advanced DNA analysis:", error);
+          setAdvancedDnaError("Advanced analysis failed — see the server log.");
         } finally {
           setAdvancedDnaRunning(false);
         }
@@ -817,6 +826,7 @@ const TrackCard = memo(function TrackCard({
                 advancedDnaResult={advancedDnaResult}
                 advancedDnaRunning={advancedDnaRunning}
                 advancedDnaLoading={advancedDnaLoading}
+                advancedDnaError={advancedDnaError}
                 onRunAdvancedDna={isListenerRole ? undefined : handleAdvancedDna}
                 trackStatus={track.status}
                 onReanalyzeAudio={isListenerRole ? undefined : handleReanalyzeAudio}
@@ -1591,6 +1601,7 @@ const TrackCard = memo(function TrackCard({
               advancedDnaResult={advancedDnaResult}
               advancedDnaRunning={advancedDnaRunning}
               advancedDnaLoading={advancedDnaLoading}
+              advancedDnaError={advancedDnaError}
               onRunAdvancedDna={isListenerRole ? undefined : handleAdvancedDna}
               trackStatus={track.status}
               onReanalyzeAudio={isListenerRole ? undefined : handleReanalyzeAudio}
