@@ -32,6 +32,8 @@ interface WorkspaceState {
   createWorkspace: (name: string) => string;
   createWorkspaceFolder: (parentWorkspaceId: string, name: string) => string;
   createWorkspaceFolderAndAssign: (parentWorkspaceId: string, name: string, trackId: string) => Promise<string>;
+  /** Creates a workspace (or reuses the one with this name) and resolves with the id the server actually holds — which can differ from the local one after a name merge. */
+  ensureWorkspace: (name: string) => Promise<string>;
   moveTrackToWorkspace: (workspaceId: string, trackId: string) => void;
   moveTracksToWorkspace: (workspaceId: string, trackIds: string[]) => void;
   removeTrackFromWorkspace: (workspaceId: string, trackId: string) => void;
@@ -47,16 +49,31 @@ function persistWorkspaceCreate(input: {
   name: string;
   parentWorkspaceId: string | null;
   folderGradient?: string;
-}): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
+}): Promise<string | null> {
+  if (typeof window === "undefined") return Promise.resolve(null);
 
   return fetch("/api/workspaces", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   })
-    .then(() => undefined)
-    .catch((error) => console.error("[store] persistWorkspaceCreate failed", error));
+    .then(async (res) => {
+      if (!res.ok) {
+        console.error("[store] persistWorkspaceCreate failed", res.status);
+        return null;
+      }
+
+      // POST /api/workspaces merges by name: when one already exists it answers
+      // with *that* workspace's id instead of ours. Whoever files tracks right
+      // after must use the id the server kept.
+      const data = (await res.json().catch(() => null)) as { workspace?: { id?: unknown } } | null;
+      const workspaceId = data?.workspace?.id;
+      return typeof workspaceId === "string" && workspaceId ? workspaceId : null;
+    })
+    .catch((error) => {
+      console.error("[store] persistWorkspaceCreate failed", error);
+      return null;
+    });
 }
 
 function persistWorkspaceDelete(workspaceId: string, options?: { deleteTracks?: boolean }) {
@@ -75,7 +92,17 @@ function persistTrackWorkspaceAssignment(trackId: string, workspaceId: string | 
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ workspaceId }),
-  }).catch((error) => console.error("[store] persistTrackWorkspaceAssignment failed", error));
+  })
+    .then((res) => {
+      if (res.ok) return;
+      console.error(
+        "[store] persistTrackWorkspaceAssignment failed",
+        trackId,
+        res.status,
+        workspaceId
+      );
+    })
+    .catch((error) => console.error("[store] persistTrackWorkspaceAssignment failed", error));
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -110,6 +137,12 @@ function createDefaultWorkspace(): Workspace {
 
 function normalizeWorkspaceName(name: string): string {
   return name.trim().toLowerCase();
+}
+
+function makeWorkspaceId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function findWorkspaceByName(workspaces: Workspace[], name: string): Workspace | null {
@@ -292,6 +325,71 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         get().moveTrackToWorkspace(id, trackId);
 
         return id;
+      },
+      // Awaited variant of createWorkspace. The server merges workspaces by
+      // name, so it can answer with an id other than the one we sent; filing
+      // tracks against our own unused id made their PATCH 404 and left them
+      // outside the workspace (the UI then showed two workspaces with the same
+      // name). Callers that assign tracks right after must use the returned id.
+      ensureWorkspace: async (name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return "";
+
+        let workspaceId = findWorkspaceByName(get().workspaces, trimmed)?.id ?? "";
+        let folderGradient: string | undefined;
+
+        if (!workspaceId) {
+          workspaceId = makeWorkspaceId();
+          const gradient =
+            WORKSPACE_FOLDER_GRADIENTS[Math.floor(Math.random() * WORKSPACE_FOLDER_GRADIENTS.length)];
+          folderGradient = gradient;
+          set((state) => ({
+            workspaces: [
+              ...state.workspaces,
+              {
+                id: workspaceId,
+                name: trimmed,
+                trackIds: [],
+                createdAt: new Date().toISOString(),
+                folderGradient: gradient,
+                isDefault: false,
+                parentWorkspaceId: null,
+              },
+            ],
+          }));
+        }
+
+        const serverId = await persistWorkspaceCreate({
+          id: workspaceId,
+          name: trimmed,
+          parentWorkspaceId: null,
+          folderGradient,
+        });
+        const resolvedId = serverId ?? workspaceId;
+
+        if (resolvedId !== workspaceId) {
+          set((state) => {
+            const serverWorkspaceKnown = state.workspaces.some((workspace) => workspace.id === resolvedId);
+            const workspaces: Workspace[] = [];
+            for (const workspace of state.workspaces) {
+              if (workspace.id !== workspaceId) {
+                workspaces.push(workspace);
+                continue;
+              }
+              // The server kept a workspace we already show: drop our
+              // placeholder instead of listing the same name twice.
+              if (serverWorkspaceKnown) continue;
+              workspaces.push({ ...workspace, id: resolvedId });
+            }
+            return {
+              workspaces,
+              selectedWorkspaceId:
+                state.selectedWorkspaceId === workspaceId ? resolvedId : state.selectedWorkspaceId,
+            };
+          });
+        }
+
+        return resolvedId;
       },
       moveTrackToWorkspace: (workspaceId, trackId) => {
         const persistedWorkspaceId = toPersistedWorkspaceId(workspaceId, get().workspaces);

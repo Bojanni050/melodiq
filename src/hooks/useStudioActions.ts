@@ -18,6 +18,67 @@ function deriveWorkspaceNameFromTitle(rawTitle: string): string {
   return cleaned.slice(0, 100);
 }
 
+/**
+ * The generation request answers the moment the provider accepts the job: the
+ * track rows are still being written and a later variation can show up minutes
+ * later. Filing the tracks into the fresh workspace right then raced all of it
+ * and dropped a track outside the workspace, so it happens once the batch has
+ * settled. Runs at module level so leaving the studio does not cancel it.
+ */
+const GENERATED_TRACKS_ASSIGNMENT_DELAY_MS = 30_000;
+
+interface GeneratedTracksAssignment {
+  workspaceId: string;
+  workspaceName: string;
+  trackIds: string[];
+  knownTrackIds: Set<string>;
+  fetchTracks: () => Promise<Track[]>;
+}
+
+function scheduleGeneratedTracksAssignment(assignment: GeneratedTracksAssignment) {
+  window.setTimeout(() => {
+    void assignGeneratedTracks(assignment);
+  }, GENERATED_TRACKS_ASSIGNMENT_DELAY_MS);
+}
+
+function workspaceNameKey(value: string | null | undefined): string {
+  return (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+async function assignGeneratedTracks({
+  workspaceId,
+  workspaceName,
+  trackIds,
+  knownTrackIds,
+  fetchTracks,
+}: GeneratedTracksAssignment) {
+  const trackIdsToAssign = new Set(trackIds);
+
+  // Tracks that were not in the generation response (a late variation, a
+  // provider that answered after the others) still belong in the workspace.
+  try {
+    const latestTracks = await fetchTracks();
+    const nameKey = workspaceNameKey(workspaceName);
+    for (const track of latestTracks) {
+      if (knownTrackIds.has(track.id)) continue;
+      if (!nameKey || workspaceNameKey(track.title) !== nameKey) continue;
+      trackIdsToAssign.add(track.id);
+    }
+  } catch (error) {
+    console.error("[studio] could not refresh tracks before workspace assignment", error);
+  }
+
+  if (trackIdsToAssign.size === 0) return;
+
+  // The workspace may have been deleted while we waited.
+  const workspaceStillExists = useWorkspaceStore
+    .getState()
+    .workspaces.some((workspace) => workspace.id === workspaceId);
+  if (!workspaceStillExists) return;
+
+  useWorkspaceStore.getState().moveTracksToWorkspace(workspaceId, [...trackIdsToAssign]);
+}
+
 interface UseStudioActionsOptions {
   tracksRef: React.RefObject<Track[]>;
   fetchTracks: () => Promise<Track[]>;
@@ -281,33 +342,52 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
       }
 
       let finalWorkspaceId = targetWorkspaceId;
+      let assignmentDeferred = false;
+
       if (autoCreateWorkspaceFromGeneratedTitle && allTrackIds.length > 0) {
         const preferredTitle = finalTitle.trim() || generatedTitles[0] || "";
         const workspaceName = deriveWorkspaceNameFromTitle(preferredTitle);
-        if (workspaceName) {
-          const createdWorkspaceId = useWorkspaceStore.getState().createWorkspace(workspaceName);
-          if (createdWorkspaceId) {
-            finalWorkspaceId = createdWorkspaceId;
-            useWorkspaceStore.getState().setSelectedWorkspaceId(createdWorkspaceId);
-            onWorkspaceOpened?.(createdWorkspaceId);
+        // Awaited: the server merges workspaces by name and may answer with a
+        // different id than the one we sent, and tracks can only be filed once
+        // the workspace actually exists server-side.
+        const createdWorkspaceId = workspaceName
+          ? await useWorkspaceStore.getState().ensureWorkspace(workspaceName)
+          : "";
+        if (createdWorkspaceId) {
+          finalWorkspaceId = createdWorkspaceId;
+          useWorkspaceStore.getState().setSelectedWorkspaceId(createdWorkspaceId);
+          onWorkspaceOpened?.(createdWorkspaceId);
+          // The provider has only just accepted the job at this point: rows are
+          // still being written and a second variation can appear later, so the
+          // tracks are filed once the batch has settled.
+          scheduleGeneratedTracksAssignment({
+            workspaceId: createdWorkspaceId,
+            workspaceName,
+            trackIds: allTrackIds,
+            knownTrackIds: existingTrackIds,
+            fetchTracks,
+          });
+          assignmentDeferred = true;
+        }
+      }
+
+      if (!assignmentDeferred) {
+        if (allTrackIds.length > 0) {
+          useWorkspaceStore.getState().moveTracksToWorkspace(finalWorkspaceId, allTrackIds);
+        } else {
+          const latestTracks = await fetchTracks();
+          if (finalWorkspaceId !== DEFAULT_WORKSPACE_ID) {
+            const discoveredTrackIds = latestTracks
+              .map((track) => track.id)
+              .filter((trackId) => !existingTrackIds.has(trackId));
+            if (discoveredTrackIds.length > 0) {
+              useWorkspaceStore.getState().moveTracksToWorkspace(finalWorkspaceId, discoveredTrackIds);
+            }
           }
         }
       }
 
-      if (allTrackIds.length > 0) {
-        useWorkspaceStore.getState().moveTracksToWorkspace(finalWorkspaceId, allTrackIds);
-        void fetchTracks();
-      } else {
-        const latestTracks = await fetchTracks();
-        if (finalWorkspaceId !== DEFAULT_WORKSPACE_ID) {
-          const discoveredTrackIds = latestTracks
-            .map((track) => track.id)
-            .filter((trackId) => !existingTrackIds.has(trackId));
-          if (discoveredTrackIds.length > 0) {
-            useWorkspaceStore.getState().moveTracksToWorkspace(finalWorkspaceId, discoveredTrackIds);
-          }
-        }
-      }
+      if (allTrackIds.length > 0) void fetchTracks();
 
       if (errors.length > 0) {
         setNotice({ type: "error", message: errors.join(" |") });
