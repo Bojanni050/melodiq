@@ -8,6 +8,7 @@ import NonAdminHeader from "@/components/NonAdminHeader";
 import { initPerfMonitor } from "@/lib/perfMonitor";
 import { loadCdnConfig } from "@/lib/cdn-client";
 import PerformanceOverlay from "@/components/PerformanceOverlay";
+import ToastHost from "@/components/ui/ToastHost";
 
 export default function ClientLayout({ children }: { children: React.ReactNode }) {
   useDpadNavigation();
@@ -35,6 +36,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
       {!isPopupWindow && <NonAdminHeader />}
       {children}
       {!isPopupWindow && <Player />}
+      {!isPopupWindow && <ToastHost />}
       {showPerfOverlay && <PerformanceOverlay onClose={() => setShowPerfOverlay(false)} />}
     </>
   );

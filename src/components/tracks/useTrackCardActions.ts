@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { usePlaylistStore, useReleaseStore, useWorkspaceStore, useSelectionStore } from "@/lib/store";
 import { useShallow } from "zustand/react/shallow";
 import type { PlaylistOption, TrackItem } from "./types";
+import { showToast } from "@/lib/toast";
+import { formatDuration } from "@/lib/track-utils";
 
 interface UseTrackCardActionsOptions {
   track: TrackItem;
@@ -451,14 +453,35 @@ export function useTrackCardActions({
       if (!result.ok) {
         console.error(`Failed to replace audio: HTTP ${result.status}`, result.body);
         setReplaceAudioResult("error");
+        const apiError = (result.body as { error?: string } | null)?.error;
+        showToast({
+          tone: "error",
+          title: "Audio vervangen mislukt",
+          message: apiError ?? "De nieuwe audioversie is niet opgeslagen. Probeer het opnieuw.",
+        });
       } else {
         setReplaceAudioResult("success");
+        const body = result.body as { duration?: number | null } | null;
+        const duration = formatDuration(body?.duration ?? null);
+        showToast({
+          tone: "success",
+          title: "Audio vervangen",
+          message:
+            duration === "—"
+              ? "De nieuwe audioversie is nu actief."
+              : `De nieuwe audioversie is nu actief (${duration}).`,
+        });
         window.dispatchEvent(new CustomEvent("tracks-changed"));
         window.dispatchEvent(new CustomEvent("melodiq:track-updated", { detail: { trackId: track.id } }));
       }
     } catch (error) {
       console.error("Failed to replace audio:", error);
       setReplaceAudioResult("error");
+      showToast({
+        tone: "error",
+        title: "Audio vervangen mislukt",
+        message: error instanceof Error ? error.message : "Probeer het opnieuw.",
+      });
     } finally {
       setReplacingAudio(false);
       setReplaceAudioProgress(null);
