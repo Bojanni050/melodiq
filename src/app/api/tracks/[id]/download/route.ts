@@ -4,6 +4,20 @@ import { tracks } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getPresignedUrl } from "@/lib/s3";
 import { requireAuth } from "@/lib/require-auth";
+import { contentTypeForFormat } from "@/lib/audio-format";
+
+const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "flac", "ogg", "m4a", "webm"]);
+
+/**
+ * The extension in the object key is what the bytes actually are: every write
+ * path names the key after the detected container. The DB `format` columns used
+ * to be a provider hint (APIMart claimed audio/mpeg for WAV exports), so never
+ * let them name a download on their own.
+ */
+function formatFromKey(key: string, fallback: string): string {
+  const ext = key.split(".").pop()?.toLowerCase();
+  return ext && AUDIO_EXTENSIONS.has(ext) ? ext : fallback;
+}
 
 export async function GET(
   request: NextRequest,
@@ -42,21 +56,31 @@ export async function GET(
   }
 
   let s3Key: string;
-  let fmt: string;
 
-  if (reqFormat === "ogg" && track.s3KeyOgg) {
+  if (reqFormat === "ogg") {
+    if (!track.s3KeyOgg) {
+      return NextResponse.json({ error: "OGG version not available" }, { status: 409 });
+    }
     s3Key = track.s3KeyOgg;
-    fmt = "ogg";
-  } else if (reqFormat === "mp3" && track.s3KeyMp3) {
-    s3Key = track.s3KeyMp3;
-    fmt = "mp3";
+  } else if (reqFormat === "mp3") {
+    // Only serve the requested conversion when it exists. Falling through to the
+    // original here is how a "download MP3" click used to hand back a WAV.
+    const mp3Key =
+      track.s3KeyMp3 ?? (track.format === "mp3" ? track.s3Key : null);
+    if (!mp3Key) {
+      return NextResponse.json({ error: "MP3 version not available" }, { status: 409 });
+    }
+    s3Key = mp3Key;
   } else if (reqFormat && track.formatHd === reqFormat && track.s3KeyHd) {
     s3Key = track.s3KeyHd;
-    fmt = reqFormat;
   } else {
     s3Key = hd && track.s3KeyHd ? track.s3KeyHd : (track.s3Key || track.s3KeyOgg || track.s3KeyMp3 || "");
-    fmt = hd && track.formatHd ? track.formatHd : (track.format ?? "mp3");
   }
+
+  const fmt = formatFromKey(
+    s3Key,
+    (hd && track.formatHd) || (reqFormat ?? track.format) || "mp3"
+  );
   const rawName = track.title ?? "track";
   // HTTP header values must stay within Latin-1 — a title with e.g. Polish,
   // Turkish, or Cyrillic characters (ł, ş, я, ...) throws ERR_INVALID_CHAR
@@ -74,7 +98,9 @@ export async function GET(
     return NextResponse.json({ error: "Failed to fetch audio" }, { status: 502 });
   }
 
-  const contentType = s3Response.headers.get("content-type") ?? `audio/${fmt}`;
+  // Derive it from the resolved format rather than the stored object metadata:
+  // objects written before the format fix carry audio/mpeg on WAV bytes.
+  const contentType = contentTypeForFormat(fmt);
 
   return new NextResponse(s3Response.body, {
     status: 200,

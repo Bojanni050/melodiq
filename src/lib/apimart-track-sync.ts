@@ -19,6 +19,11 @@ import { db } from "@/db";
 import { tracks } from "@/db/schema";
 import { createApimartAlignedLyrics, getApimartTaskStatus } from "@/lib/providers/apimart";
 import { uploadToS3 } from "@/lib/s3";
+import {
+  contentTypeForFormat,
+  detectAudioFormatFromBuffer,
+} from "@/lib/audio-format";
+import { transcodeToMp3 } from "@/lib/transcode";
 import { extractAudioDuration } from "@/lib/audio-duration";
 import { computeAudioDna } from "@/lib/audio-dna";
 import { detectAndSaveLanguageIfMissing } from "@/lib/language-detect";
@@ -123,8 +128,11 @@ export async function syncApimartTrack(
     return { state: "expired", reason: "audio URL no longer serves the file" };
   }
   const audioBuffer = Buffer.from(audioRes.data);
-  const format = "mp3";
-  const s3Key = `tracks/${track.id}/audio.${format}`;
+  // Trust the bytes, not APIMart's metadata: it answers with `audio/mpeg` and an
+  // `.mp3` URL while handing back a 40 MB WAV export. Storing that under
+  // `audio.mp3` made the library's MP3 button download lossless audio that the
+  // OS only recognised by its extension.
+  const detectedFormat = detectAudioFormatFromBuffer(audioBuffer) ?? "mp3";
 
   let duration: Awaited<ReturnType<typeof extractAudioDuration>>;
   let audioDna: Awaited<ReturnType<typeof computeAudioDna>>;
@@ -138,13 +146,51 @@ export async function syncApimartTrack(
         instrumental: track.instrumental,
       }),
     ]);
-    await uploadToS3(s3Key, audioBuffer, "audio/mpeg");
+  } catch (error: any) {
+    console.error(
+      `[${logTag}] reading APIMart audio failed for track ${track.id}:`,
+      error?.message ?? error
+    );
+    return { state: "unavailable" };
+  }
+
+  // A non-MP3 take keeps the provider's original as the HD download and gets a
+  // real 320 kbps MP3 as the primary file, so the MP3 badge tells the truth.
+  let s3Key = `tracks/${track.id}/audio.mp3`;
+  let format = "mp3";
+  let s3KeyHd: string | null = null;
+  let formatHd: string | null = null;
+
+  try {
+    if (detectedFormat !== "mp3") {
+      s3KeyHd = `tracks/${track.id}/audio_hd.${detectedFormat}`;
+      formatHd = detectedFormat;
+      await uploadToS3(s3KeyHd, audioBuffer, contentTypeForFormat(detectedFormat));
+      const mp3Buffer = await transcodeToMp3(audioBuffer, 320);
+      await uploadToS3(s3Key, mp3Buffer, "audio/mpeg");
+    } else {
+      await uploadToS3(s3Key, audioBuffer, "audio/mpeg");
+    }
   } catch (error: any) {
     console.error(
       `[${logTag}] storing APIMart audio failed for track ${track.id}:`,
       error?.message ?? error
     );
-    return { state: "unavailable" };
+    // Last resort: keep the take under its real extension instead of failing a
+    // generation we already paid for. The label then matches the file.
+    try {
+      s3Key = `tracks/${track.id}/audio.${detectedFormat}`;
+      format = detectedFormat;
+      s3KeyHd = null;
+      formatHd = null;
+      await uploadToS3(s3Key, audioBuffer, contentTypeForFormat(detectedFormat));
+    } catch (fallbackError: any) {
+      console.error(
+        `[${logTag}] APIMart fallback upload failed for track ${track.id}:`,
+        fallbackError?.message ?? fallbackError
+      );
+      return { state: "unavailable" };
+    }
   }
 
   const updated = await db
@@ -153,9 +199,12 @@ export async function syncApimartTrack(
       status: "done",
       s3Key,
       format,
+      s3KeyHd,
+      formatHd,
       duration,
       audioDna,
       audioUrl: `/api/tracks/${track.id}/download`,
+      audioUrlHd: s3KeyHd ? `/api/tracks/${track.id}/download?hd=true` : null,
       // Clear the timeout text a recovered row was carrying; a done track with
       // an error string shows up as broken in the library.
       error: null,

@@ -2,12 +2,60 @@ import { describe, it, expect } from "vitest";
 import {
   detectFormatFromUrl,
   detectFormatFromContentType,
+  detectAudioFormatFromBuffer,
   contentTypeForFormat,
   resolveTrackAudioSource,
   getBestSourceForOggConversion,
 } from "../audio-format";
 
+function header(fill: number[]): Buffer {
+  const b = Buffer.alloc(16);
+  Buffer.from(fill).copy(b);
+  return b;
+}
+
 describe("audio-format", () => {
+  describe("detectAudioFormatFromBuffer", () => {
+    it("detects WAV behind a RIFF header", () => {
+      const wav = Buffer.concat([
+        Buffer.from("RIFF"),
+        Buffer.from([0x24, 0x08, 0x00, 0x00]),
+        Buffer.from("WAVEfmt "),
+      ]);
+      expect(detectAudioFormatFromBuffer(wav)).toBe("wav");
+    });
+
+    it("detects FLAC, OGG and MP3", () => {
+      expect(detectAudioFormatFromBuffer(header([...Buffer.from("fLaC"), 0x00, 0x00, 0x00, 0x22]))).toBe("flac");
+      expect(detectAudioFormatFromBuffer(header([...Buffer.from("OggS"), 0x00, 0x02]))).toBe("ogg");
+      expect(detectAudioFormatFromBuffer(header([...Buffer.from("ID3"), 0x04, 0x00, 0x00]))).toBe("mp3");
+      // Bare MPEG frame sync without an ID3 tag.
+      expect(detectAudioFormatFromBuffer(header([0xff, 0xfb, 0x90, 0x64]))).toBe("mp3");
+    });
+
+    it("detects M4A/MP4 and WebM containers", () => {
+      const m4a = Buffer.concat([
+        Buffer.from([0x00, 0x00, 0x00, 0x1c]),
+        Buffer.from("ftypisom"),
+        Buffer.alloc(8),
+      ]);
+      expect(detectAudioFormatFromBuffer(m4a)).toBe("m4a");
+      expect(detectAudioFormatFromBuffer(header([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42]))).toBe("webm");
+    });
+
+    it("returns null for unknown headers, short input and empty input", () => {
+      expect(detectAudioFormatFromBuffer(Buffer.from("not audio at all"))).toBeNull();
+      expect(detectAudioFormatFromBuffer(Buffer.from("ID3"))).toBeNull();
+      expect(detectAudioFormatFromBuffer(null)).toBeNull();
+      expect(detectAudioFormatFromBuffer(undefined)).toBeNull();
+    });
+
+    it("accepts an ArrayBuffer", () => {
+      const wav = Buffer.from("RIFF\x24\x08\x00\x00WAVEfmt ");
+      expect(detectAudioFormatFromBuffer(new Uint8Array(wav).buffer)).toBe("wav");
+    });
+  });
+
   describe("detectFormatFromUrl", () => {
     it("detects ogg formats", () => {
       expect(detectFormatFromUrl("https://example.com/audio.ogg")).toBe("ogg");

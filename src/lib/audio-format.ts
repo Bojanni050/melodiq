@@ -1,5 +1,47 @@
 export type AudioFormat = "mp3" | "wav" | "flac" | "ogg";
 
+/** Formats a provider can hand us that we do not transcode ourselves. */
+export type DetectedAudioFormat = AudioFormat | "m4a" | "webm";
+
+/**
+ * Detect the real format from the first bytes of a file.
+ *
+ * Providers lie: APIMart answers task requests with `audio/mpeg` and a URL that
+ * ends in `.mp3` while the payload is a 40 MB RIFF/WAVE file. Storing that under
+ * an `.mp3` key made the library's MP3 button download lossless audio with an
+ * `.mp3` name, so ingestion has to trust the bytes, not the metadata.
+ *
+ * Returns null when the header is not a container we recognise, which lets the
+ * caller fall back to the provider's (still unreliable) hint.
+ */
+export function detectAudioFormatFromBuffer(
+  input: Buffer | Uint8Array | ArrayBuffer | null | undefined
+): DetectedAudioFormat | null {
+  if (!input) return null;
+  const b = Buffer.isBuffer(input)
+    ? input
+    : input instanceof ArrayBuffer
+      ? Buffer.from(input)
+      : Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+  if (b.length < 12) return null;
+
+  const ascii = (start: number, end: number) => b.toString("latin1", start, end);
+
+  if (ascii(0, 4) === "fLaC") return "flac";
+  // RIFF has a four-byte size in between, so the WAVE marker sits at offset 8.
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE") return "wav";
+  if (ascii(0, 4) === "OggS") return "ogg";
+  // MP3 either starts with an ID3 tag or straight into a frame sync. The
+  // version/layer bits must not be the reserved 01 combination.
+  if (ascii(0, 3) === "ID3") return "mp3";
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && ((b[1] >> 3) & 0x03) !== 0x01) return "mp3";
+  // MP4/M4A/ALAC: the box size comes first, so `ftyp` sits at offset 4.
+  if (ascii(4, 8) === "ftyp") return "m4a";
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "webm";
+
+  return null;
+}
+
 /** Detect audio format from a URL or Content-Type header value */
 export function detectFormatFromUrl(url: string): AudioFormat {
   const lower = url.toLowerCase().split("?")[0];
