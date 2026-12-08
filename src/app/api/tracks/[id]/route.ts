@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { tracks, workspaces, releases, releaseTracks } from "@/db/schema";
 import { RELEASE_STATUSES, type ReleaseStatus } from "@/lib/release-status";
+import { MOZART_VOCAL_GENDERS } from "@/components/library/types";
 import { toTitleCase } from "@/lib/title-case";
 import { stripVariantSuffix } from "@/lib/track-title";
 import { isLyricsTaskSubmission, parseLyrics } from "@/lib/parse-lyrics";
@@ -698,6 +699,10 @@ export async function PATCH(
     const melodyGenieAdditions = body.melodyGenieAdditions;
     const melodyGenieStyleInfluence = body.melodyGenieStyleInfluence;
     const melodyGenieDnaInfluence = body.melodyGenieDnaInfluence;
+    const mozartPromptStrength = body.mozartPromptStrength;
+    const mozartLyricsStrength = body.mozartLyricsStrength;
+    const mozartCreativeVariation = body.mozartCreativeVariation;
+    const mozartVocalGender = body.mozartVocalGender;
     const detectLanguage = body.detectLanguage;
     const releaseStatus = body.releaseStatus;
     const publishDate = body.publishDate;
@@ -708,7 +713,7 @@ export async function PATCH(
       return NextResponse.json({ success: true });
     }
 
-    if (title === undefined && prompt === undefined && lyrics === undefined && regenerateCoverArt !== true && regenerateTitle !== true && workspaceId === undefined && artistName === undefined && composerName === undefined && writerName === undefined && instrumental === undefined && isCollaboration === undefined && language === undefined && provider === undefined && providerModel === undefined && duration === undefined && sunoStyleInfluence === undefined && sunoWeirdness === undefined && sunoVariety === undefined && sunoMaxMode === undefined && sunoAudioFormat === undefined && melodyGenieArtistInfluence === undefined && melodyGenieAdditions === undefined && melodyGenieStyleInfluence === undefined && melodyGenieDnaInfluence === undefined && detectLanguage !== true && releaseStatus === undefined && publishDate === undefined && trackDna === undefined) {
+    if (title === undefined && prompt === undefined && lyrics === undefined && regenerateCoverArt !== true && regenerateTitle !== true && workspaceId === undefined && artistName === undefined && composerName === undefined && writerName === undefined && instrumental === undefined && isCollaboration === undefined && language === undefined && provider === undefined && providerModel === undefined && duration === undefined && sunoStyleInfluence === undefined && sunoWeirdness === undefined && sunoVariety === undefined && sunoMaxMode === undefined && sunoAudioFormat === undefined && melodyGenieArtistInfluence === undefined && melodyGenieAdditions === undefined && melodyGenieStyleInfluence === undefined && melodyGenieDnaInfluence === undefined && mozartPromptStrength === undefined && mozartLyricsStrength === undefined && mozartCreativeVariation === undefined && mozartVocalGender === undefined && detectLanguage !== true && releaseStatus === undefined && publishDate === undefined && trackDna === undefined) {
       return NextResponse.json({ error: "No update fields provided" }, { status: 400 });
     }
 
@@ -1044,6 +1049,33 @@ export async function PATCH(
         return NextResponse.json({ error: "Invalid melodyGenieDnaInfluence" }, { status: 400 });
       }
       updates.melodyGenieDnaInfluence = melodyGenieDnaInfluence;
+    }
+
+    // Mozart AI bron-metadata: drie 5-standen sliders (0–100, stap 25) plus
+    // vocal gender. Alleen administratie van hoe de track is gemaakt.
+    for (const [key, value] of [
+      ["mozartPromptStrength", mozartPromptStrength],
+      ["mozartLyricsStrength", mozartLyricsStrength],
+      ["mozartCreativeVariation", mozartCreativeVariation],
+    ] as const) {
+      if (value === undefined) continue;
+      if (value === null) {
+        updates[key] = null;
+      } else if (typeof value === "number" && Number.isFinite(value)) {
+        updates[key] = Math.min(100, Math.max(0, Math.round(value)));
+      } else {
+        return NextResponse.json({ error: `Invalid ${key}` }, { status: 400 });
+      }
+    }
+
+    if (mozartVocalGender !== undefined) {
+      if (mozartVocalGender === null) {
+        updates.mozartVocalGender = null;
+      } else if (typeof mozartVocalGender === "string" && (MOZART_VOCAL_GENDERS as readonly string[]).includes(mozartVocalGender)) {
+        updates.mozartVocalGender = mozartVocalGender;
+      } else {
+        return NextResponse.json({ error: "Invalid mozartVocalGender" }, { status: 400 });
+      }
     }
 
     if (releaseStatus !== undefined) {

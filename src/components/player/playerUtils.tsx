@@ -186,6 +186,7 @@ export function formatProviderLabel(provider: string) {
   if (normalized === "apiframe") return "APIFrame";
   if (normalized === "musicgpt") return "MusicGPT";
   if (normalized === "melodygenie") return "Melody Genie";
+  if (normalized === "mozart") return "Mozart AI";
   if (normalized === "lyria") return "Lyria";
   if (normalized === "minimax") return "MiniMax";
   if (normalized === "heartmula") return "HeartMuLa";

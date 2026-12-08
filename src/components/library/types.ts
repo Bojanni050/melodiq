@@ -59,6 +59,7 @@ export const UPLOAD_PROVIDERS = [
   { value: "apimart", label: "APIMart" },
   { value: "musicgpt", label: "MusicGPT" },
   { value: "melodygenie", label: "Melody Genie" },
+  { value: "mozart", label: "Mozart AI" },
 ] as const;
 
 export type QueuedUploadItem = {
@@ -87,6 +88,13 @@ export type QueuedUploadItem = {
   melodyGenieAdditions: string;
   melodyGenieStyleInfluence: number;
   melodyGenieDnaInfluence: boolean;
+  /** Mozart AI options (recorded only when source = Mozart AI). Sliders are
+   * five stops, stored 0–100: prompt/lyrics strength (loose→close/exact) and
+   * creative variation (consistent→surprising). */
+  mozartPromptStrength: number;
+  mozartLyricsStrength: number;
+  mozartCreativeVariation: number;
+  mozartVocalGender: MozartVocalGender;
   licenseFile: File | null;
 };
 
@@ -114,7 +122,32 @@ export const UPLOAD_PROVIDER_MODELS: Record<string, { value: string; label: stri
     { value: "V9", label: "V9" },
     { value: "V9.5", label: "V9.5" },
   ],
+  mozart: [{ value: "hans-2", label: "Hans 2.0" }],
 };
+
+/** Mozart AI's vocal gender choice (the web app also offers "Auto"). */
+export const MOZART_VOCAL_GENDERS = ["auto", "female", "male", "neutral"] as const;
+export type MozartVocalGender = (typeof MOZART_VOCAL_GENDERS)[number];
+
+/** Type guard for a vocal gender value coming from an API response. */
+export function isMozartVocalGender(value: unknown): value is MozartVocalGender {
+  return typeof value === "string" && (MOZART_VOCAL_GENDERS as readonly string[]).includes(value);
+}
+
+/**
+ * Mozart's Advanced panel sliders are five-stop ranges. The app records them as
+ * 0–100 so they read like every other influence slider in the library.
+ */
+export const MOZART_STOP_VALUES = [0, 25, 50, 75, 100] as const;
+export const MOZART_PROMPT_STRENGTH_STOPS = ["Loose", "Light", "Balanced", "Close", "Exact"] as const;
+export const MOZART_LYRICS_STRENGTH_STOPS = ["Loose", "Light", "Balanced", "Close", "Exact"] as const;
+export const MOZART_CREATIVE_VARIATION_STOPS = ["Consistent", "Steady", "Balanced", "Varied", "Surprising"] as const;
+
+/** Name of the stop a 0–100 value lands on (out-of-range values clamp). */
+export function mozartStopLabel(value: number, stops: readonly string[]): string {
+  const index = Math.round(Math.min(100, Math.max(0, value)) / 25);
+  return stops[index] ?? stops[2] ?? "";
+}
 
 /** True when a Suno model id is one of the v6 variants with extra options. */
 export function isSunoV6Model(model: string | null | undefined): boolean {

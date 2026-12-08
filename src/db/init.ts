@@ -624,6 +624,10 @@ ALTER TABLE tracks ADD COLUMN IF NOT EXISTS melody_genie_artist_influence VARCHA
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS melody_genie_additions TEXT;
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS melody_genie_style_influence integer;
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS melody_genie_dna_influence boolean NOT NULL DEFAULT false;
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS mozart_prompt_strength integer;
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS mozart_lyrics_strength integer;
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS mozart_creative_variation integer;
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS mozart_vocal_gender VARCHAR(10);
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS vocal_gender VARCHAR(10);
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS own_voice boolean;
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS voice_id uuid;

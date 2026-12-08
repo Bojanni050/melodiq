@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import AutocompleteInput from "@/components/ui/AutocompleteInput";
 import InfluenceSlider from "@/components/ui/InfluenceSlider";
 import SliderWithInput from "@/components/ui/SliderWithInput";
+import StopSlider from "@/components/ui/StopSlider";
 import {
   isObjectRecord,
   isSupportedAudioFile,
@@ -14,7 +15,12 @@ import {
   UPLOAD_PROVIDERS,
   UPLOAD_PROVIDER_MODELS,
   isSunoV6Model,
+  MOZART_CREATIVE_VARIATION_STOPS,
+  MOZART_LYRICS_STRENGTH_STOPS,
+  MOZART_PROMPT_STRENGTH_STOPS,
+  MOZART_VOCAL_GENDERS,
   type LibraryTrack,
+  type MozartVocalGender,
   type QueuedUploadItem,
 } from "./types";
 
@@ -107,6 +113,10 @@ export default function UploadPanel({
         melodyGenieAdditions: "",
         melodyGenieStyleInfluence: 50,
         melodyGenieDnaInfluence: false,
+        mozartPromptStrength: 50,
+        mozartLyricsStrength: 50,
+        mozartCreativeVariation: 50,
+        mozartVocalGender: "auto" as MozartVocalGender,
         licenseFile: null,
       }));
 
@@ -246,6 +256,12 @@ export default function UploadPanel({
             melodyGenieAdditions: item.sourceProvider === "melodygenie" ? (item.melodyGenieAdditions.trim() || null) : null,
             melodyGenieStyleInfluence: item.sourceProvider === "melodygenie" ? item.melodyGenieStyleInfluence : null,
             melodyGenieDnaInfluence: item.sourceProvider === "melodygenie" ? item.melodyGenieDnaInfluence : null,
+            mozartPromptStrength: item.sourceProvider === "mozart" ? item.mozartPromptStrength : null,
+            // Mozart refuses lyrics_strength and vocal_gender on an
+            // instrumental request, and this track had no vocals to influence.
+            mozartLyricsStrength: item.sourceProvider === "mozart" && !item.instrumental ? item.mozartLyricsStrength : null,
+            mozartCreativeVariation: item.sourceProvider === "mozart" ? item.mozartCreativeVariation : null,
+            mozartVocalGender: item.sourceProvider === "mozart" && !item.instrumental ? item.mozartVocalGender : null,
           }))
         )
       );
@@ -744,6 +760,58 @@ export default function UploadPanel({
                                   className={`flex-1 py-1.5 text-xs font-medium uppercase tracking-wide transition-colors border ${item.sunoAudioFormat === fmt ? "border-violet-400/40 bg-violet-500/40 text-violet-200" : "border-line bg-white/5 text-ink-dim hover:bg-white/10"}`}
                                 >
                                   {fmt}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Mozart AI options — same sliders as the provider's
+                          Advanced panel, kept as upload metadata only. */}
+                      {item.sourceProvider === "mozart" && (
+                        <div className="space-y-3 border border-line bg-white/3 px-3 py-3">
+                          <StopSlider
+                            label="Prompt strength"
+                            value={item.mozartPromptStrength}
+                            stops={MOZART_PROMPT_STRENGTH_STOPS}
+                            onChange={(v) => setQueuedUploads((current) =>
+                              current.map((u) => u.id === item.id ? { ...u, mozartPromptStrength: v } : u)
+                            )}
+                            disabled={uploading}
+                          />
+                          <StopSlider
+                            label="Lyrics strength"
+                            value={item.mozartLyricsStrength}
+                            stops={MOZART_LYRICS_STRENGTH_STOPS}
+                            onChange={(v) => setQueuedUploads((current) =>
+                              current.map((u) => u.id === item.id ? { ...u, mozartLyricsStrength: v } : u)
+                            )}
+                            disabled={uploading || item.instrumental}
+                          />
+                          <StopSlider
+                            label="Creative variation"
+                            value={item.mozartCreativeVariation}
+                            stops={MOZART_CREATIVE_VARIATION_STOPS}
+                            onChange={(v) => setQueuedUploads((current) =>
+                              current.map((u) => u.id === item.id ? { ...u, mozartCreativeVariation: v } : u)
+                            )}
+                            disabled={uploading}
+                          />
+                          <div>
+                            <label className="block text-sm text-ink-dim mb-2">Vocal gender</label>
+                            <div className="flex flex-wrap gap-1.5">
+                              {MOZART_VOCAL_GENDERS.map((v) => (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  disabled={uploading || item.instrumental}
+                                  onClick={() => setQueuedUploads((current) =>
+                                    current.map((u) => u.id === item.id ? { ...u, mozartVocalGender: v } : u)
+                                  )}
+                                  className={`px-2.5 py-1 text-xs font-medium transition-colors border ${item.mozartVocalGender === v ? "border-violet-400/40 bg-violet-500/40 text-violet-200" : "border-line bg-white/5 text-ink-dim hover:bg-white/10"}`}
+                                >
+                                  {v.charAt(0).toUpperCase() + v.slice(1)}
                                 </button>
                               ))}
                             </div>

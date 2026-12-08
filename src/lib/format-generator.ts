@@ -29,6 +29,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   apimart: "APIMart",
   musicgpt: "MusicGPT",
   melodygenie: "Melody Genie",
+  mozart: "Mozart AI",
   lyria: "Lyria",
   minimax: "MiniMax",
   upload: "Uploaded",

@@ -229,6 +229,16 @@ export const tracks = pgTable("tracks", {
   melodyGenieAdditions: text("melody_genie_additions"),
   melodyGenieStyleInfluence: integer("melody_genie_style_influence"),
   melodyGenieDnaInfluence: boolean("melody_genie_dna_influence").default(false).notNull(),
+  // Mozart AI options recorded on an uploaded track whose source is Mozart.
+  // The three sliders mirror the web app's Advanced panel as five stops
+  // (0/25/50/75/100): prompt strength (loose→close), lyrics strength
+  // (loose→exact) and creative variation (consistent→surprising). Not used
+  // for generation.
+  mozartPromptStrength: integer("mozart_prompt_strength"),
+  mozartLyricsStrength: integer("mozart_lyrics_strength"),
+  mozartCreativeVariation: integer("mozart_creative_variation"),
+  // "auto" | "female" | "male" | "neutral"; null = instrumental/unknown.
+  mozartVocalGender: varchar("mozart_vocal_gender", { length: 10 }),
   s3KeyLicense: text("s3_key_license"),
   rating: varchar("rating", { length: 10 }),
   playCount: integer("play_count").default(0).notNull(),

@@ -64,6 +64,11 @@ export interface TrackItem {
   melodyGenieAdditions?: string | null;
   melodyGenieStyleInfluence?: number | null;
   melodyGenieDnaInfluence?: boolean | null;
+  /** Mozart AI options recorded on a track uploaded from Mozart (0–100). */
+  mozartPromptStrength?: number | null;
+  mozartLyricsStrength?: number | null;
+  mozartCreativeVariation?: number | null;
+  mozartVocalGender?: string | null;
   jobId?: string | null;
 }
 

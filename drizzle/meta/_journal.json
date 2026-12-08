@@ -232,6 +232,13 @@
       "when": 1795741026413,
       "tag": "0032_watery_carlie_cooper",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796705488526,
+      "tag": "0033_chief_captain_midlands",
+      "breakpoints": true
     }
   ]
 }

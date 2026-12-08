@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { parseLyrics } from "@/lib/parse-lyrics";
+import { MOZART_VOCAL_GENDERS } from "@/components/library/types";
 
 export function extractAudioUrls(body: any): string[] {
   if (!body || typeof body !== "object") return [];
@@ -188,7 +189,36 @@ export type UploadItemOverride = {
   melodyGenieAdditions: string | null;
   melodyGenieStyleInfluence: number | null;
   melodyGenieDnaInfluence: boolean | null;
+  mozartPromptStrength: number | null;
+  mozartLyricsStrength: number | null;
+  mozartCreativeVariation: number | null;
+  mozartVocalGender: string | null;
 };
+
+const emptyUploadItemOverride = (): UploadItemOverride => ({
+  title: null,
+  artistName: null,
+  composerName: null,
+  writerName: null,
+  prompt: null,
+  lyrics: null,
+  instrumental: null,
+  sourceProvider: null,
+  sourceModel: null,
+  sunoStyleInfluence: null,
+  sunoWeirdness: null,
+  sunoVariety: null,
+  sunoMaxMode: null,
+  sunoAudioFormat: null,
+  melodyGenieArtistInfluence: null,
+  melodyGenieAdditions: null,
+  melodyGenieStyleInfluence: null,
+  melodyGenieDnaInfluence: null,
+  mozartPromptStrength: null,
+  mozartLyricsStrength: null,
+  mozartCreativeVariation: null,
+  mozartVocalGender: null,
+});
 
 export function normalizeUploadText(value: FormDataEntryValue | null): string | null {
   if (typeof value !== "string") return null;
@@ -256,7 +286,7 @@ export function parseUploadItemOverrides(value: FormDataEntryValue | null): Uplo
     if (!Array.isArray(parsed)) return [];
 
     return parsed.map((item) => {
-      if (!isJsonObject(item)) return { title: null, artistName: null, composerName: null, writerName: null, prompt: null, lyrics: null, instrumental: null, sourceProvider: null, sourceModel: null, sunoStyleInfluence: null, sunoWeirdness: null, sunoVariety: null, sunoMaxMode: null, sunoAudioFormat: null, melodyGenieArtistInfluence: null, melodyGenieAdditions: null, melodyGenieStyleInfluence: null, melodyGenieDnaInfluence: null };
+      if (!isJsonObject(item)) return emptyUploadItemOverride();
       const title = typeof item.title === "string" && item.title.trim() ? item.title.trim() : null;
       const artistName = typeof item.artistName === "string" && item.artistName.trim() ? item.artistName.trim() : null;
       const composerName = typeof item.composerName === "string" && item.composerName.trim() ? item.composerName.trim() : null;
@@ -275,7 +305,12 @@ export function parseUploadItemOverrides(value: FormDataEntryValue | null): Uplo
       const melodyGenieAdditions = typeof item.melodyGenieAdditions === "string" && item.melodyGenieAdditions.trim() ? item.melodyGenieAdditions.trim() : null;
       const melodyGenieStyleInfluence = typeof item.melodyGenieStyleInfluence === "number" ? Math.min(100, Math.max(1, Math.round(item.melodyGenieStyleInfluence))) : null;
       const melodyGenieDnaInfluence = typeof item.melodyGenieDnaInfluence === "boolean" ? item.melodyGenieDnaInfluence : null;
-      return { title, artistName, composerName, writerName, prompt, lyrics, instrumental, sourceProvider, sourceModel, sunoStyleInfluence, sunoWeirdness, sunoVariety, sunoMaxMode, sunoAudioFormat, melodyGenieArtistInfluence, melodyGenieAdditions, melodyGenieStyleInfluence, melodyGenieDnaInfluence };
+      const mozartPromptStrength = typeof item.mozartPromptStrength === "number" && Number.isFinite(item.mozartPromptStrength) ? Math.min(100, Math.max(0, Math.round(item.mozartPromptStrength))) : null;
+      const mozartLyricsStrength = typeof item.mozartLyricsStrength === "number" && Number.isFinite(item.mozartLyricsStrength) ? Math.min(100, Math.max(0, Math.round(item.mozartLyricsStrength))) : null;
+      const mozartCreativeVariation = typeof item.mozartCreativeVariation === "number" && Number.isFinite(item.mozartCreativeVariation) ? Math.min(100, Math.max(0, Math.round(item.mozartCreativeVariation))) : null;
+      const mozartVocalGenderRaw = typeof item.mozartVocalGender === "string" ? item.mozartVocalGender.trim().toLowerCase() : null;
+      const mozartVocalGender = mozartVocalGenderRaw && (MOZART_VOCAL_GENDERS as readonly string[]).includes(mozartVocalGenderRaw) ? mozartVocalGenderRaw : null;
+      return { title, artistName, composerName, writerName, prompt, lyrics, instrumental, sourceProvider, sourceModel, sunoStyleInfluence, sunoWeirdness, sunoVariety, sunoMaxMode, sunoAudioFormat, melodyGenieArtistInfluence, melodyGenieAdditions, melodyGenieStyleInfluence, melodyGenieDnaInfluence, mozartPromptStrength, mozartLyricsStrength, mozartCreativeVariation, mozartVocalGender };
     });
   } catch {
     return [];

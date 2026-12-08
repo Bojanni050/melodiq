@@ -4,11 +4,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { TrackItem } from "./types";
 import { useUserStore } from "@/lib/store";
 import InfluenceSlider from "@/components/ui/InfluenceSlider";
+import StopSlider from "@/components/ui/StopSlider";
 import SectionReplaceEditor from "./SectionReplaceEditor";
 import {
   UPLOAD_PROVIDERS,
   UPLOAD_PROVIDER_MODELS,
   isSunoV6Model,
+  MOZART_CREATIVE_VARIATION_STOPS,
+  MOZART_LYRICS_STRENGTH_STOPS,
+  MOZART_PROMPT_STRENGTH_STOPS,
+  MOZART_VOCAL_GENDERS,
+  isMozartVocalGender,
+  type MozartVocalGender,
 } from "@/components/library/types";
 
 // The edit panel and the upload panel describe the same provenance, so they
@@ -202,6 +209,10 @@ export default function TrackEditPanel({ track, onClose, onSaved, knownArtistNam
         setMelodyGenieAdditions(typeof full?.melodyGenieAdditions === "string" ? full.melodyGenieAdditions : "");
         setMelodyGenieStyleInfluence(typeof full?.melodyGenieStyleInfluence === "number" ? full.melodyGenieStyleInfluence : 50);
         setMelodyGenieDnaInfluence(full?.melodyGenieDnaInfluence === true);
+        setMozartPromptStrength(typeof full?.mozartPromptStrength === "number" ? full.mozartPromptStrength : 50);
+        setMozartLyricsStrength(typeof full?.mozartLyricsStrength === "number" ? full.mozartLyricsStrength : 50);
+        setMozartCreativeVariation(typeof full?.mozartCreativeVariation === "number" ? full.mozartCreativeVariation : 50);
+        setMozartVocalGender(isMozartVocalGender(full?.mozartVocalGender) ? full.mozartVocalGender : "auto");
       } catch (error) {
         console.error("Failed to load track details:", error);
       }
@@ -229,6 +240,12 @@ export default function TrackEditPanel({ track, onClose, onSaved, knownArtistNam
   const [melodyGenieAdditions, setMelodyGenieAdditions] = useState<string>(track.melodyGenieAdditions ?? "");
   const [melodyGenieStyleInfluence, setMelodyGenieStyleInfluence] = useState<number>(track.melodyGenieStyleInfluence ?? 50);
   const [melodyGenieDnaInfluence, setMelodyGenieDnaInfluence] = useState<boolean>(track.melodyGenieDnaInfluence ?? false);
+  const [mozartPromptStrength, setMozartPromptStrength] = useState<number>(track.mozartPromptStrength ?? 50);
+  const [mozartLyricsStrength, setMozartLyricsStrength] = useState<number>(track.mozartLyricsStrength ?? 50);
+  const [mozartCreativeVariation, setMozartCreativeVariation] = useState<number>(track.mozartCreativeVariation ?? 50);
+  const [mozartVocalGender, setMozartVocalGender] = useState<MozartVocalGender>(
+    isMozartVocalGender(track.mozartVocalGender) ? track.mozartVocalGender : "auto",
+  );
   const [releaseStatus, setReleaseStatus] = useState(track.releaseStatus ?? "concept");
   const [publishDate, setPublishDate] = useState(track.publishDate ? track.publishDate.slice(0, 10) : "");
   const [coverFile, setCoverFile] = useState<File | null>(null);
@@ -287,6 +304,10 @@ export default function TrackEditPanel({ track, onClose, onSaved, knownArtistNam
         melodyGenieAdditions: provider === "melodygenie" ? (melodyGenieAdditions.trim() || null) : null,
         melodyGenieStyleInfluence: provider === "melodygenie" ? melodyGenieStyleInfluence : null,
         melodyGenieDnaInfluence: provider === "melodygenie" ? melodyGenieDnaInfluence : false,
+        mozartPromptStrength: provider === "mozart" ? mozartPromptStrength : null,
+        mozartLyricsStrength: provider === "mozart" && !instrumental ? mozartLyricsStrength : null,
+        mozartCreativeVariation: provider === "mozart" ? mozartCreativeVariation : null,
+        mozartVocalGender: provider === "mozart" && !instrumental ? mozartVocalGender : null,
         releaseStatus,
         publishDate: publishDate ? new Date(publishDate).toISOString() : null,
         trackDna: knownTrackDna({ ...track, trackDna: storedTrackDna }).trim() || null,
@@ -628,6 +649,47 @@ export default function TrackEditPanel({ track, onClose, onSaved, knownArtistNam
                 >
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${melodyGenieDnaInfluence ? "translate-x-4" : "translate-x-0"}`} />
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* Mozart AI settings — recorded provenance, five-stop sliders */}
+          {provider === "mozart" && (
+            <div className="space-y-3 border border-line bg-white/3 px-3 py-3">
+              <StopSlider
+                label="Prompt strength"
+                value={mozartPromptStrength}
+                stops={MOZART_PROMPT_STRENGTH_STOPS}
+                onChange={setMozartPromptStrength}
+              />
+              <StopSlider
+                label="Lyrics strength"
+                value={mozartLyricsStrength}
+                stops={MOZART_LYRICS_STRENGTH_STOPS}
+                onChange={setMozartLyricsStrength}
+                disabled={instrumental}
+              />
+              <StopSlider
+                label="Creative variation"
+                value={mozartCreativeVariation}
+                stops={MOZART_CREATIVE_VARIATION_STOPS}
+                onChange={setMozartCreativeVariation}
+              />
+              <div>
+                <label className="block text-xs text-ink-muted mb-2">Vocal gender</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {MOZART_VOCAL_GENDERS.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      disabled={instrumental}
+                      onClick={() => setMozartVocalGender(v)}
+                      className={`px-2.5 py-1 text-xs font-medium transition-colors border disabled:opacity-50 ${mozartVocalGender === v ? "border-violet-400/40 bg-violet-500/40 text-violet-200" : "border-line bg-white/5 text-ink-dim hover:bg-white/10"}`}
+                    >
+                      {v.charAt(0).toUpperCase() + v.slice(1)}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
