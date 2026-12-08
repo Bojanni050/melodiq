@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { usePlaylistStore, useReleaseStore, useStudioStore } from "@/lib/store";
 import CoverManager from "./CoverManager";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import { REUSE_SCOPE_LABEL, type ReuseScope } from "@/lib/reuse-prompt";
 import type { PlaylistOption, TrackItem } from "./types";
 
@@ -178,6 +179,8 @@ export default function TrackActionMenu({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const wavFileInputRef = useRef<HTMLInputElement | null>(null);
   const replaceAudioInputRef = useRef<HTMLInputElement | null>(null);
+  // Het gekozen bestand wacht hier tot de gebruiker de vervanging bevestigt.
+  const [pendingReplaceFile, setPendingReplaceFile] = useState<File | null>(null);
   const allPlaylists = usePlaylistStore((state) => state.playlists);
   // System playlists (e.g. Master Tracks) are auto-managed — tracks can't be
   // manually removed from them, so they never show up in this list.
@@ -189,6 +192,9 @@ export default function TrackActionMenu({
     if (!menuOpen) return;
 
     function handleClickOutside(event: MouseEvent) {
+      // De bevestigingsdialoog staat in een portal buiten menuRef; zolang die
+      // open is blijft het menu staan, anders verdwijnt de uploadvoortgang.
+      if (pendingReplaceFile) return;
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setMenuOpen(false);
       }
@@ -196,7 +202,7 @@ export default function TrackActionMenu({
 
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [menuOpen]);
+  }, [menuOpen, pendingReplaceFile]);
 
   return (
     <div className="relative" ref={menuRef}>
@@ -633,9 +639,8 @@ export default function TrackActionMenu({
                       e.target.value = "";
                       if (!file) return;
                       // Onomkeerbaar: de oude audio en al zijn afgeleiden gaan
-                      // weg. Vraag het daarom expliciet voordat we uploaden.
-                      if (!window.confirm("Audio vervangen? De huidige audioversie wordt definitief vervangen.")) return;
-                      onReplaceAudioFile(file);
+                      // weg. Bevestig eerst in een dialoog in app-stijl.
+                      setPendingReplaceFile(file);
                     }}
                     onClick={(e) => e.stopPropagation()}
                   />
@@ -834,6 +839,41 @@ export default function TrackActionMenu({
           currentCoverS3Key={track.s3KeyCover}
           currentCoverUrl={track.coverUrl}
           onClose={() => setShowCoverManager(false)}
+        />
+      )}
+      {pendingReplaceFile && (
+        <ConfirmModal
+          icon={
+            <svg className="h-4 w-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+              />
+            </svg>
+          }
+          iconBgClassName="bg-red-500/20"
+          message={
+            <>
+              <span className="block text-ink">Audio vervangen?</span>
+              <span className="mt-1 block">
+                De huidige audioversie wordt definitief vervangen door{" "}
+                <span className="break-all text-ink">{pendingReplaceFile.name}</span>. De oude audio en zijn WAV- en
+                MP3-varianten worden verwijderd.
+              </span>
+            </>
+          }
+          cancelLabel="Annuleren"
+          confirmLabel="Vervangen"
+          confirmClassName="border-red-400/40 bg-red-500/60 text-ink hover:bg-red-500/80"
+          onCancel={() => setPendingReplaceFile(null)}
+          onConfirm={() => {
+            const file = pendingReplaceFile;
+            setPendingReplaceFile(null);
+            onReplaceAudioFile?.(file);
+          }}
+          widthClassName="w-[26rem]"
         />
       )}
     </div>
