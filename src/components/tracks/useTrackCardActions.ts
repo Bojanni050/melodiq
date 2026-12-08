@@ -67,6 +67,11 @@ export function useTrackCardActions({
   const [uploadWavResult, setUploadWavResult] = useState<"success" | "error" | null>(null);
   const [replacingAudio, setReplacingAudio] = useState(false);
   const [replaceAudioResult, setReplaceAudioResult] = useState<"success" | "error" | null>(null);
+  // Voortgang van de bytes naar de server (0-100) en een aparte vlag voor de
+  // verwerkingsfase daarna (duur, DNA, S3), zodat de UI twee duidelijke fasen
+  // kan tonen in plaats van één lange stilte.
+  const [replaceAudioProgress, setReplaceAudioProgress] = useState<number | null>(null);
+  const [replaceAudioProcessing, setReplaceAudioProcessing] = useState(false);
 
   useEffect(() => {
     function handleCoverRegenerated(event: Event) {
@@ -410,20 +415,41 @@ export function useTrackCardActions({
    * /api/tracks/[id]/replace-audio; de route wist de oude audio en al zijn
    * afgeleiden, dus een re-fetch is daarna verplicht om de player de nieuwe
    * stream-URL (met nieuwe cachetoken) te laten gebruiken.
+   *
+   * Upload gaat via XMLHttpRequest in plaats van fetch: alleen XHR geeft
+   * upload-progress. Tot de laatste byte binnen is tonen we het percentage;
+   * daarna ("verwerken") rekent de server aan duur en audio-DNA en schrijft
+   * hij het bestand naar S3 — daar is geen percentage voor.
    */
   async function handleReplaceAudioFile(file: File) {
     if (replacingAudio) return;
     setReplacingAudio(true);
     setReplaceAudioResult(null);
+    setReplaceAudioProgress(0);
+    setReplaceAudioProcessing(false);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch(`/api/tracks/${track.id}/replace-audio`, {
-        method: "POST",
-        body: formData,
+      const result = await new Promise<{ ok: boolean; status: number; body: unknown }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `/api/tracks/${track.id}/replace-audio`);
+        xhr.responseType = "json";
+        xhr.upload.onprogress = (event) => {
+          if (!event.lengthComputable || event.total === 0) return;
+          setReplaceAudioProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+        };
+        xhr.upload.onload = () => {
+          setReplaceAudioProgress(100);
+          setReplaceAudioProcessing(true);
+        };
+        xhr.onload = () =>
+          resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, body: xhr.response });
+        xhr.onerror = () => reject(new Error("Upload mislukt door een netwerkfout"));
+        xhr.onabort = () => reject(new Error("Upload afgebroken"));
+        const formData = new FormData();
+        formData.append("file", file);
+        xhr.send(formData);
       });
-      if (!res.ok) {
-        console.error(`Failed to replace audio: HTTP ${res.status}`, await res.json().catch(() => null));
+      if (!result.ok) {
+        console.error(`Failed to replace audio: HTTP ${result.status}`, result.body);
         setReplaceAudioResult("error");
       } else {
         setReplaceAudioResult("success");
@@ -435,6 +461,8 @@ export function useTrackCardActions({
       setReplaceAudioResult("error");
     } finally {
       setReplacingAudio(false);
+      setReplaceAudioProgress(null);
+      setReplaceAudioProcessing(false);
       setTimeout(() => setReplaceAudioResult(null), 4000);
     }
   }
@@ -458,7 +486,7 @@ export function useTrackCardActions({
     workspaceMenuOpen, setWorkspaceMenuOpen,
     showReleasePickerDialog, setShowReleasePickerDialog,
     uploadingWav, uploadWavResult,
-    replacingAudio, replaceAudioResult,
+    replacingAudio, replaceAudioResult, replaceAudioProgress, replaceAudioProcessing,
     // handlers
     executeDelete, handleDelete, handleHide,
     handleRegenerateCover,

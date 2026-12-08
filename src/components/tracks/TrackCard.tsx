@@ -1541,6 +1541,8 @@ const TrackCard = memo(function TrackCard({
               }
               replacingAudio={actions.replacingAudio}
               replaceAudioResult={actions.replaceAudioResult}
+              replaceAudioProgress={actions.replaceAudioProgress}
+              replaceAudioProcessing={actions.replaceAudioProcessing}
               onConvertMp3Click={
                 track.status === "done" && !effectiveS3KeyMp3 && effectiveFormat !== "mp3"
                   ? handleConvertMp3

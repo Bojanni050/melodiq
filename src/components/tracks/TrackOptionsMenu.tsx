@@ -231,6 +231,8 @@ export default function TrackOptionsMenu({
         }
         replacingAudio={actions.replacingAudio}
         replaceAudioResult={actions.replaceAudioResult}
+        replaceAudioProgress={actions.replaceAudioProgress}
+        replaceAudioProcessing={actions.replaceAudioProcessing}
         onHideClick={onHideClick}
         onArchiveClick={onArchiveClick}
         onGoToTrackClick={onGoToTrackClick}

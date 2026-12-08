@@ -52,6 +52,10 @@ interface TrackActionMenuProps {
   onReplaceAudioFile?: (file: File) => void;
   replacingAudio?: boolean;
   replaceAudioResult?: "success" | "error" | null;
+  /** Percentage bytes dat naar de server is gestuurd (0-100); null buiten een upload */
+  replaceAudioProgress?: number | null;
+  /** True zodra alle bytes binnen zijn en de server het bestand nog verwerkt */
+  replaceAudioProcessing?: boolean;
   onConvertMp3Click?: () => void;
   convertingMp3?: boolean;
   convertMp3Result?: "success" | "error" | null;
@@ -150,6 +154,8 @@ export default function TrackActionMenu({
   onReplaceAudioFile,
   replacingAudio,
   replaceAudioResult,
+  replaceAudioProgress,
+  replaceAudioProcessing,
   onConvertMp3Click,
   convertingMp3,
   convertMp3Result,
@@ -180,8 +186,7 @@ export default function TrackActionMenu({
   const wavFileInputRef = useRef<HTMLInputElement | null>(null);
   const replaceAudioInputRef = useRef<HTMLInputElement | null>(null);
   // Het gekozen bestand wacht hier tot de gebruiker de vervanging bevestigt.
-  const [pendingReplaceFile, setPendingReplaceFile] = useState<File | null>(null);
-  const allPlaylists = usePlaylistStore((state) => state.playlists);
+  const [pendingReplaceFile, setPendingReplaceFile] = useState<File | null>(null);  const allPlaylists = usePlaylistStore((state) => state.playlists);
   // System playlists (e.g. Master Tracks) are auto-managed — tracks can't be
   // manually removed from them, so they never show up in this list.
   const playlistsContainingTrack = allPlaylists.filter((playlist) => !playlist.isSystem && playlist.trackIds.includes(track.id));
@@ -622,13 +627,45 @@ export default function TrackActionMenu({
                     } disabled:opacity-50`}
                   >
                     {replacingAudio
-                      ? "Audio vervangen..."
+                      ? replaceAudioProcessing
+                        ? "Audio wordt verwerkt..."
+                        : replaceAudioProgress !== null
+                          ? `Audio vervangen... ${replaceAudioProgress}%`
+                          : "Audio vervangen..."
                       : replaceAudioResult === "success"
                         ? "Audio vervangen ✓"
                         : replaceAudioResult === "error"
                           ? "Mislukt — probeer opnieuw"
                           : "Audio vervangen"}
                   </button>
+                  {replacingAudio && (
+                    <div className="mx-2.5 mt-1 mb-1">
+                      <div
+                        className="h-1 w-full overflow-hidden bg-white/10"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={replaceAudioProcessing ? undefined : (replaceAudioProgress ?? 0)}
+                        aria-label="Voortgang audio vervangen"
+                      >
+                        {replaceAudioProcessing ? (
+                          // Bytes zijn binnen; de server rekent nog (duur, DNA,
+                          // S3). Geen percentage mogelijk, dus een pulserende balk.
+                          <div className="h-full w-full animate-pulse bg-accent/70" />
+                        ) : (
+                          <div
+                            className="h-full bg-accent transition-[width] duration-200"
+                            style={{ width: `${replaceAudioProgress ?? 0}%` }}
+                          />
+                        )}
+                      </div>
+                      <p className="mt-1 text-[11px] leading-snug text-ink-dim">
+                        {replaceAudioProcessing
+                          ? "Bestand is binnen — audio wordt verwerkt."
+                          : "Nieuwe audio wordt geüpload."}
+                      </p>
+                    </div>
+                  )}
                   <input
                     ref={replaceAudioInputRef}
                     type="file"
