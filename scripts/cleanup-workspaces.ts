@@ -36,6 +36,7 @@ import "./env";
 import { db } from "@/db";
 import { tracks, users, workspaces } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
+import { stripVariantSuffix } from "@/lib/track-title";
 
 type WorkspaceRow = {
   id: string;
@@ -96,9 +97,10 @@ function parseArgs(argv: string[]) {
   return options;
 }
 
-// Matches the server-side dedupe: trim, collapse whitespace, lowercase.
+// Matches the server-side dedupe: strip the internal variant marker, then trim,
+// collapse whitespace and lowercase, so "Title" and "Title (2)" land in one group.
 function normalizeName(value: string) {
-  return value.replace(/\s+/g, " ").trim().toLowerCase();
+  return stripVariantSuffix(value).replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 function groupKey(workspace: Pick<WorkspaceRow, "userId" | "parentWorkspaceId" | "name">) {

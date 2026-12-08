@@ -8,6 +8,7 @@ import { prefixCdn } from "@/lib/cdn";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { stripVariantSuffix } from "@/lib/track-title";
 
 // Public, no auth required to view: the Track DNA page's data — track
 // summary and auto-computed DNA (tempo/key/energy/loudness, atmosphere tags,
@@ -52,7 +53,7 @@ export async function GET(
   return NextResponse.json({
     track: {
       id: track.id,
-      title: track.title || "Untitled",
+      title: stripVariantSuffix(track.title) || "Untitled",
       artistName: track.artistName || owner?.artistAlias || owner?.name || null,
       writerName: track.writerName || null,
       composerName: track.composerName || null,

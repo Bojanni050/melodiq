@@ -6,12 +6,13 @@ import { useStudioStore, useWorkspaceStore, DEFAULT_WORKSPACE_ID } from "@/lib/s
 import { supportsInspiration } from "@/lib/inspiration";
 import type { ReuseScope } from "@/lib/reuse-prompt";
 import { selectClonedVoice } from "@/lib/voice-sync";
+import { stripVariantSuffix } from "@/lib/track-title";
 import type { Track, TracksResponse } from "./useTrackManager";
 
 const MUSICGPT_LYRICS_MAX_CHARS = 3000;
 
 function deriveWorkspaceNameFromTitle(rawTitle: string): string {
-  const cleaned = rawTitle
+  const cleaned = stripVariantSuffix(rawTitle)
     .replace(/[\\/:*?"<>|]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -42,7 +43,8 @@ function scheduleGeneratedTracksAssignment(assignment: GeneratedTracksAssignment
 }
 
 function workspaceNameKey(value: string | null | undefined): string {
-  return (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  // Variant titles ("Title (2)") belong to the same workspace as "Title".
+  return stripVariantSuffix(value).replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 async function assignGeneratedTracks({

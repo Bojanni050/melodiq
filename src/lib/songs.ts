@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { tracks, users } from "@/db/schema";
 import { prefixCdn } from "@/lib/cdn";
 import { getCdnUrl } from "@/lib/cdn-server";
+import { stripVariantSuffix } from "@/lib/track-title";
 
 export type PublicTrackSummary = {
   id: string;
@@ -31,7 +32,8 @@ function toPublicTrackSummary(
   const owner = ownerById.get(track.userId);
   return {
     id: track.id,
-    title: track.title || "Untitled",
+    // The " (2)" on a second variant is an internal marker, not part of the title.
+    title: stripVariantSuffix(track.title) || "Untitled",
     artistName: track.artistName || owner?.artistAlias || owner?.name || null,
     artistId: owner?.id || track.userId,
     coverUrl: track.coverUrl?.startsWith("/api/tracks/")

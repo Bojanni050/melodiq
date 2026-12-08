@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { releaseTracks, releases, tracks, users } from "@/db/schema";
 import { prefixCdn } from "@/lib/cdn";
 import { getCdnUrl } from "@/lib/cdn-server";
+import { stripVariantSuffix } from "@/lib/track-title";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export async function GET(
   const publishedRows = releaseTrackRows.filter((row) => row.releaseStatus === "published");
   const serialized = publishedRows.map((row) => ({
     id: row.trackId,
-    title: row.title || "Untitled",
+    title: stripVariantSuffix(row.title) || "Untitled",
     artistName: row.artistName,
     composerName: row.composerName,
     writerName: row.writerName,

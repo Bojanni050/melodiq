@@ -7,6 +7,7 @@ import DiscoverTrackOptionsMenu from "@/components/discover/DiscoverTrackOptions
 import TrackDetail, { type TrackDetailTrack } from "@/components/TrackDetail";
 import ResizablePanel from "@/components/studio/ResizablePanel";
 import { formatDuration } from "@/lib/track-utils";
+import { stripVariantSuffix } from "@/lib/track-title";
 import { usePlayerStore, useReleaseStore, useSidebarStore, useUserStore } from "@/lib/store";
 import { withCdn } from "@/lib/cdn-client";
 import { useTrackDetailsPanel } from "@/hooks/useTrackDetailsPanel";
@@ -239,7 +240,7 @@ export default function DiscoverPage() {
   function mapMyTrackToDetail(track: MyTrack): TrackDetailTrack {
     return {
       id: track.id,
-      title: track.title,
+      title: stripVariantSuffix(track.title),
       provider: track.provider,
       providerModel: track.providerModel,
       prompt: track.prompt,
@@ -286,7 +287,7 @@ export default function DiscoverPage() {
     }
     playTrackFromGesture({
       id: track.id,
-      title: track.title,
+      title: stripVariantSuffix(track.title),
       provider: track.provider,
       providerModel: track.providerModel,
       prompt: track.prompt,
@@ -321,7 +322,7 @@ export default function DiscoverPage() {
     }
     playTrackFromGesture({
       id: track.id,
-      title: track.title,
+      title: stripVariantSuffix(track.title),
       provider: track.provider,
       providerModel: track.providerModel,
       prompt: track.prompt,
@@ -359,16 +360,17 @@ export default function DiscoverPage() {
   function MyTrackCard({ track }: { track: MyTrack }) {
     const cover = myTrackCoverSrc(track);
     const isPlaying = currentTrack?.id === track.id && globalIsPlaying;
+    const displayTitle = stripVariantSuffix(track.title);
     return (
       <div className="group relative aspect-square w-full">
         <button
           type="button"
           onClick={() => openTrackDetails(mapMyTrackToDetail(track))}
           className="absolute inset-0 block overflow-hidden text-left"
-          aria-label={track.title ?? "Track"}
+          aria-label={displayTitle || "Track"}
         >
           {cover ? (
-            <img src={cover} alt={track.title ?? "Track"} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+            <img src={cover} alt={displayTitle || "Track"} loading="lazy" decoding="async" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-surface-2">
               <svg className="h-8 w-8 text-ink-dim" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -379,7 +381,7 @@ export default function DiscoverPage() {
           <div className="absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/40" />
           {/* Title / artist / meta overlay, bottom-left */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-3 pt-12 text-left">
-            <p className="truncate text-sm font-semibold text-ink drop-shadow">{track.title || track.prompt.substring(0, 40)}</p>
+            <p className="truncate text-sm font-semibold text-ink drop-shadow">{displayTitle || track.prompt.substring(0, 40)}</p>
             <p className="truncate text-xs text-ink-muted">{track.artistName || t("releases.unknownArtist")}</p>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-dim">
               {formatDuration(track.duration)} · {t("discover.plays", { count: (track.playCount ?? 0).toLocaleString() })}
@@ -391,7 +393,7 @@ export default function DiscoverPage() {
         <button
           type="button"
           onClick={() => handlePlayMyTrack(track)}
-          aria-label={isPlaying ? t("discover.pause", { title: track.title ?? "" }) : t("discover.play", { title: track.title ?? "" })}
+          aria-label={isPlaying ? t("discover.pause", { title: displayTitle }) : t("discover.play", { title: displayTitle })}
           className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-black shadow-lg transition-opacity ${
             isPlaying ? "opacity-100" : "opacity-0 group-hover:opacity-100"
           }`}
@@ -423,7 +425,7 @@ export default function DiscoverPage() {
   function mapPublicTrackToDetail(track: PublicTrack): TrackDetailTrack {
     return {
       id: track.id,
-      title: track.title,
+      title: stripVariantSuffix(track.title),
       provider: "discover",
       providerModel: "discover",
       prompt: track.prompt ?? "",
@@ -456,7 +458,7 @@ export default function DiscoverPage() {
     }
     playTrackFromGesture({
       id: track.id,
-      title: track.title,
+      title: stripVariantSuffix(track.title),
       provider: "discover",
       providerModel: "discover",
       prompt: track.prompt ?? "",
@@ -485,15 +487,16 @@ export default function DiscoverPage() {
   function TrackCard({ track }: { track: PublicTrack }) {
     const cover = coverSrc(track);
     const isPlaying = currentTrack?.id === track.id && globalIsPlaying;
+    const displayTitle = stripVariantSuffix(track.title);
     return (
       <div className="group relative aspect-square w-full">
         <Link
           href={`/discover/track/${track.id}`}
           className="absolute inset-0 block overflow-hidden"
-          aria-label={track.title}
+          aria-label={displayTitle}
         >
           {cover ? (
-            <img src={cover} alt={track.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+            <img src={cover} alt={displayTitle} loading="lazy" decoding="async" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-surface-2">
               <svg className="h-8 w-8 text-ink-dim" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -504,7 +507,7 @@ export default function DiscoverPage() {
           <div className="absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/40" />
           {/* Title / artist / meta overlay, bottom-left */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-3 pt-12 text-left">
-            <p className="truncate text-sm font-semibold text-ink drop-shadow">{track.title}</p>
+            <p className="truncate text-sm font-semibold text-ink drop-shadow">{displayTitle}</p>
             <p className="truncate text-xs text-ink-muted">{track.artistName || t("releases.unknownArtist")}</p>
             <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-dim">
               {formatDuration(track.duration)} · {t("discover.plays", { count: track.totalPlays.toLocaleString() })}
@@ -516,7 +519,7 @@ export default function DiscoverPage() {
         <button
           type="button"
           onClick={() => handlePlay(track)}
-          aria-label={isPlaying ? t("discover.pause", { title: track.title }) : t("discover.play", { title: track.title })}
+          aria-label={isPlaying ? t("discover.pause", { title: displayTitle }) : t("discover.play", { title: displayTitle })}
           className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-black shadow-lg transition-opacity ${
             isPlaying ? "opacity-100" : "opacity-0 group-hover:opacity-100"
           }`}

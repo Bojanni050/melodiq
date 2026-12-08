@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { tracks, users } from "@/db/schema";
 import { getCdnUrl } from "@/lib/cdn-server";
 import { prefixCdn } from "@/lib/cdn";
+import { stripVariantSuffix } from "@/lib/track-title";
 
 interface AudioDnaShape {
   atmosphereTags?: string[] | null;
@@ -80,8 +81,8 @@ export async function GET(
     const year = (row.publishDate ?? row.createdAt).getFullYear();
     return {
       id: row.id,
-      // Same rule as TrackCard/Player: a trailing " (2)" is the second Suno variant, not part of the title.
-      title: (row.title || "Untitled").replace(/\s*\(2\)\s*$/, ""),
+      // The trailing " (2)" on a second variant is an internal marker, not part of the title.
+      title: stripVariantSuffix(row.title) || "Untitled",
       hasCoverProxy: Boolean(!row.coverUrl && row.s3KeyCover),
       coverUrl: rewriteCoverUrl(row.coverUrl),
       duration: row.duration,

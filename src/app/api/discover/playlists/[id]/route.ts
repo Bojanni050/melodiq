@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { playlistTracks, playlists, tracks, users } from "@/db/schema";
 import { prefixCdn } from "@/lib/cdn";
 import { getCdnUrl } from "@/lib/cdn-server";
+import { stripVariantSuffix } from "@/lib/track-title";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ export async function GET(
   const cdnUrl = await getCdnUrl();
   const serialized = playlistTracksRows.map((row) => ({
     id: row.trackId,
-    title: row.title || "Untitled",
+    title: stripVariantSuffix(row.title) || "Untitled",
     artistName: row.artistName,
     composerName: row.composerName,
     writerName: row.writerName,
