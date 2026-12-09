@@ -827,7 +827,10 @@ export default function SmartArchivePage() {
             )}
 
             {loading ? (
-              <div className=" border border-line bg-white/5 p-8 text-sm text-ink-muted">Scanning your library…</div>
+              <div className=" border border-line bg-white/5 p-8 flex items-center gap-3 text-sm text-ink-muted">
+                <img src="/images/loader.gif" alt="" className="h-10 w-10 object-contain shrink-0" />
+                <span>Scanning your library…</span>
+              </div>
             ) : groups.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-24 gap-3 text-ink-dim">
                 <p className="text-sm">No duplicate or variant tracks found.</p>
