@@ -12,6 +12,12 @@ interface PlaylistPickerDialogProps {
   onAddToPlaylist: (playlistId: string, playlistName: string, isDuplicate: boolean) => void;
   onCreatePlaylistClick: () => void;
   tracksById?: Map<string, TrackItem>;
+  /**
+   * Explicit batch target. Pages with their own selection state (Smart Archive)
+   * have nothing in useSelectionStore, so they pass the ids to add here. When
+   * omitted the dialog keeps using the global track selection.
+   */
+  selectedTrackIds?: string[];
 }
 
 export default function PlaylistPickerDialog({
@@ -21,6 +27,7 @@ export default function PlaylistPickerDialog({
   onAddToPlaylist,
   onCreatePlaylistClick,
   tracksById,
+  selectedTrackIds,
 }: PlaylistPickerDialogProps) {
   const allPlaylists = usePlaylistStore((state) => state.playlists);
   // System playlists (e.g. Master Tracks) are auto-managed — tracks can't be
@@ -30,7 +37,10 @@ export default function PlaylistPickerDialog({
 
   if (!isOpen) return null;
 
-  const activeSelection = useSelectionStore.getState().selectedIds;
+  const activeSelection =
+    selectedTrackIds && selectedTrackIds.length > 0
+      ? new Set(selectedTrackIds)
+      : useSelectionStore.getState().selectedIds;
   const isMultiSelect = activeSelection.size > 1 && activeSelection.has(track.id);
 
   function getPlaylistCoverUrl(trackIds: string[]): string | null {
@@ -93,7 +103,9 @@ export default function PlaylistPickerDialog({
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 pb-3 pt-5">
-          <h3 className="text-xl leading-none font-medium text-ink">Add to Playlist</h3>
+          <h3 className="text-xl leading-none font-medium text-ink">
+            {isMultiSelect ? `Add ${activeSelection.size} tracks to Playlist` : "Add to Playlist"}
+          </h3>
           <button
             type="button"
             onClick={onClose}

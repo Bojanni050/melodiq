@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
-import { useSidebarStore, usePlayerStore, useWorkspaceStore, selectionModeFromEvent, type SelectionMode, type Track } from "@/lib/store";
+import {
+  useSidebarStore,
+  usePlayerStore,
+  useWorkspaceStore,
+  usePlaylistStore,
+  selectionModeFromEvent,
+  type SelectionMode,
+  type Track,
+} from "@/lib/store";
+import { showToast } from "@/lib/toast";
 import { useArchiveTracks, useHideTracks } from "@/lib/hooks/use-archive-tracks";
 import type { ArchiveWarning } from "@/lib/archive-guards";
 import { formatDuration } from "@/lib/track-utils";
@@ -16,6 +25,9 @@ import TrackDetail, { type TrackDetailTrack } from "@/components/TrackDetail";
 import type { ReuseScope, TrackItem } from "@/components/tracks/types";
 import { buildReusePayload } from "@/lib/reuse-prompt";
 import ReuseConfirmDialog from "@/components/library/ReuseConfirmDialog";
+import PlaylistPickerDialog from "@/components/tracks/PlaylistPickerDialog";
+import CreatePlaylistDialog from "@/components/tracks/CreatePlaylistDialog";
+import AlreadyInPlaylistDialog from "@/components/tracks/AlreadyInPlaylistDialog";
 import ResizablePanel from "@/components/studio/ResizablePanel";
 
 type GroupTrack = {
@@ -114,6 +126,34 @@ function toPlayerTrack(track: GroupTrack): Track {
   };
 }
 
+/** Lightweight TrackItem stand-in for the shared dialogs. They read only the
+ *  title (and the cover in the playlist picker), so the fields Smart Archive
+ *  does not track are filled with neutral values. */
+function groupTrackToTrackItem(track: GroupTrack): TrackItem {
+  return {
+    id: track.id,
+    title: track.title,
+    provider: track.provider,
+    providerModel: track.providerModel,
+    prompt: track.prompt ?? track.promptSnippet ?? "",
+    lyrics: track.lyricsSnippet,
+    status: "done",
+    audioUrl: null,
+    audioUrlHd: null,
+    format: null,
+    formatHd: null,
+    duration: track.duration,
+    createdAt: track.createdAt ?? "",
+    error: null,
+    s3KeyHd: null,
+    rating: track.rating,
+    coverUrl: track.hasCover ? `/api/tracks/${track.id}/cover` : null,
+    instrumental: track.instrumental,
+    lyricsTimestamps: track.lyricsTimestamps,
+    releaseStatus: track.releaseStatus,
+  };
+}
+
 function trackStatusBadge(track: GroupTrack): { color: string; label: string } | null {
   if (track.status === "pending") return { color: "bg-yellow-500/20 text-yellow-300", label: "Queued" };
   if (track.status === "generating") return { color: "bg-blue-500/20 text-blue-300", label: "Creating" };
@@ -138,6 +178,18 @@ export default function SmartArchivePage() {
   const [confirmGroup, setConfirmGroup] = useState<SmartArchiveGroup | null>(null);
   const [reuseConfirmTrack, setReuseConfirmTrack] = useState<{ track: TrackItem; scope: ReuseScope } | null>(null);
   const [moveGroup, setMoveGroup] = useState<SmartArchiveGroup | null>(null);
+  // Add-to-playlist works on the checked selection, like the workspace move:
+  // the picker lists playlists, then every checked track is added at once.
+  const [playlistGroup, setPlaylistGroup] = useState<SmartArchiveGroup | null>(null);
+  const [playlistCreateGroup, setPlaylistCreateGroup] = useState<SmartArchiveGroup | null>(null);
+  const [showCreatePlaylistDialog, setShowCreatePlaylistDialog] = useState(false);
+  const [alreadyInPlaylistInfo, setAlreadyInPlaylistInfo] = useState<{
+    playlistId: string;
+    playlistName: string;
+    duplicateIds: string[];
+    addedCount: number;
+  } | null>(null);
+  const [showAlreadyInPlaylistDialog, setShowAlreadyInPlaylistDialog] = useState(false);
   const [showMergeWorkspaceDialog, setShowMergeWorkspaceDialog] = useState(false);
   const [pendingWorkspaceMerge, setPendingWorkspaceMerge] = useState<{ id: string; name: string } | null>(null);
   const [dnaOpenIds, setDnaOpenIds] = useState<Set<string>>(new Set());
@@ -206,6 +258,17 @@ export default function SmartArchivePage() {
   const moveTracksToWorkspace = useWorkspaceStore((s) => s.moveTracksToWorkspace);
   const createWorkspace = useWorkspaceStore((s) => s.createWorkspace);
   const hydrateWorkspacesFromServer = useWorkspaceStore((s) => s.hydrateWorkspacesFromServer);
+
+  // Add to playlist. Smart Archive keeps its own checked selection instead of
+  // the global one, so the picker is handed the ids explicitly below.
+  const playlists = usePlaylistStore((s) => s.playlists);
+  const addTrackToPlaylist = usePlaylistStore((s) => s.addTrackToPlaylist);
+  const createPlaylist = usePlaylistStore((s) => s.createPlaylist);
+  const loadPlaylists = usePlaylistStore((s) => s.loadPlaylists);
+
+  useEffect(() => {
+    void loadPlaylists();
+  }, [loadPlaylists]);
 
   useEffect(() => {
     let active = true;
@@ -484,6 +547,97 @@ export default function SmartArchivePage() {
     return Array.from(checkedByGroup[group.id] ?? []);
   }
 
+  // Add the checked tracks to a playlist. The store persists per track, exactly
+  // like the library's multi-select add, so duplicates are filtered here and any
+  // that remain are reported with the same dialog the library uses.
+  function handlePlaylistGroupClick(group: SmartArchiveGroup) {
+    if (moveGroupSelectedIds(group).length === 0) return;
+    setPlaylistGroup(group);
+  }
+
+  // Playlist chips come from the API payload, so paint the new name locally
+  // right away; a later refetch returns the same values.
+  function markPlaylistOnGroups(trackIds: string[], playlistName: string) {
+    const ids = new Set(trackIds);
+    setGroups((prev) =>
+      prev.map((group) => ({
+        ...group,
+        tracks: group.tracks.map((track) =>
+          ids.has(track.id) && !track.playlistNames.includes(playlistName)
+            ? { ...track, playlistNames: [...track.playlistNames, playlistName] }
+            : track
+        ),
+      }))
+    );
+  }
+
+  function addGroupTracksToPlaylist(
+    playlistId: string,
+    playlistName: string,
+    trackIds: string[],
+    options?: { allowDuplicate?: boolean }
+  ) {
+    if (trackIds.length === 0) return;
+    trackIds.forEach((id) => addTrackToPlaylist(playlistId, id, options));
+    markPlaylistOnGroups(trackIds, playlistName);
+  }
+
+  function handleAddGroupToPlaylist(playlistId: string, playlistName: string) {
+    if (!playlistGroup) return;
+    const ids = moveGroupSelectedIds(playlistGroup);
+    const playlist = playlists.find((p) => p.id === playlistId);
+    const existingIds = new Set(playlist?.trackIds ?? []);
+    const duplicateIds = ids.filter((id) => existingIds.has(id));
+    const newIds = ids.filter((id) => !existingIds.has(id));
+
+    addGroupTracksToPlaylist(playlistId, playlistName, newIds);
+
+    if (duplicateIds.length > 0) {
+      setAlreadyInPlaylistInfo({ playlistId, playlistName, duplicateIds, addedCount: newIds.length });
+      setShowAlreadyInPlaylistDialog(true);
+    } else if (newIds.length > 0) {
+      showToast({
+        title: `Added ${newIds.length} track${newIds.length === 1 ? "" : "s"} to ${playlistName}`,
+        tone: "success",
+      });
+    }
+    setPlaylistGroup(null);
+  }
+
+  function confirmAlreadyInPlaylistAdd() {
+    if (!alreadyInPlaylistInfo) return;
+    addGroupTracksToPlaylist(
+      alreadyInPlaylistInfo.playlistId,
+      alreadyInPlaylistInfo.playlistName,
+      alreadyInPlaylistInfo.duplicateIds,
+      { allowDuplicate: true }
+    );
+    setAlreadyInPlaylistInfo(null);
+    setShowAlreadyInPlaylistDialog(false);
+  }
+
+  function handleCreatePlaylistForGroup(name: string) {
+    const group = playlistCreateGroup;
+    setShowCreatePlaylistDialog(false);
+    setPlaylistCreateGroup(null);
+    if (!group) return;
+    const ids = moveGroupSelectedIds(group);
+    const playlistId = createPlaylist(name);
+    if (!playlistId || ids.length === 0) return;
+    // createPlaylist returns an existing playlist when the name already exists,
+    // so filter against its current contents instead of assuming it is empty.
+    const target = usePlaylistStore.getState().playlists.find((p) => p.id === playlistId);
+    const existingIds = new Set(target?.trackIds ?? []);
+    const newIds = ids.filter((id) => !existingIds.has(id));
+    addGroupTracksToPlaylist(playlistId, name.trim(), newIds);
+    if (newIds.length > 0) {
+      showToast({
+        title: `Added ${newIds.length} track${newIds.length === 1 ? "" : "s"} to ${name.trim()}`,
+        tone: "success",
+      });
+    }
+  }
+
   function handleMoveGroupToWorkspace(workspaceId: string) {
     if (!moveGroup) return;
     const ids = moveGroupSelectedIds(moveGroup);
@@ -578,31 +732,25 @@ export default function SmartArchivePage() {
   const moveTracks = moveGroup
     ? moveGroup.tracks.filter((t) => (checkedByGroup[moveGroup.id] ?? new Set()).has(t.id))
     : [];
+  // Add-to-playlist dialog input: the checked tracks of the group it was opened
+  // from, plus a title/cover stand-in for the picker's create-suggestion.
+  const playlistTracks = playlistGroup
+    ? playlistGroup.tracks.filter((t) => (checkedByGroup[playlistGroup.id] ?? new Set()).has(t.id))
+    : [];
+  const playlistDialogTrack: TrackItem | null = playlistTracks.length
+    ? groupTrackToTrackItem(playlistTracks[0])
+    : null;
+  const playlistTrackIds = playlistTracks.map((t) => t.id);
+  // Thumbnails for the playlist picker; it only reads coverUrl.
+  const playlistPickerTracksById = useMemo(() => {
+    const map = new Map<string, TrackItem>();
+    for (const track of allTracks) map.set(track.id, groupTrackToTrackItem(track));
+    return map;
+  }, [allTracks]);
   // The bulk dialog only reads title/prompt for its create-field suggestion,
   // so a lightweight stand-in built from the first selected track is enough.
   const moveDialogTrack: TrackItem | null = moveTracks.length
-    ? {
-        id: moveTracks[0].id,
-        title: moveTracks[0].title,
-        provider: moveTracks[0].provider,
-        providerModel: moveTracks[0].providerModel,
-        prompt: moveTracks[0].prompt ?? moveTracks[0].promptSnippet ?? "",
-        lyrics: moveTracks[0].lyricsSnippet,
-        status: "done",
-        audioUrl: null,
-        audioUrlHd: null,
-        format: null,
-        formatHd: null,
-        duration: moveTracks[0].duration,
-        createdAt: moveTracks[0].createdAt ?? "",
-        error: null,
-        s3KeyHd: null,
-        rating: moveTracks[0].rating,
-        coverUrl: moveTracks[0].hasCover ? `/api/tracks/${moveTracks[0].id}/cover` : null,
-        instrumental: moveTracks[0].instrumental,
-        lyricsTimestamps: moveTracks[0].lyricsTimestamps,
-        releaseStatus: moveTracks[0].releaseStatus,
-      }
+    ? groupTrackToTrackItem(moveTracks[0])
     : null;
 
   return (
@@ -1024,6 +1172,15 @@ export default function SmartArchivePage() {
                       <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-line">
                         <button
                           type="button"
+                          onClick={() => handlePlaylistGroupClick(group)}
+                          disabled={checked.size === 0}
+                          className="h-8 rounded-full border border-violet-400/30 bg-violet-500/10 px-3 text-sm font-medium text-violet-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-violet-500/20 transition-colors"
+                          title="Add the selected tracks to a playlist"
+                        >
+                          Add to playlist ({checked.size})
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleMoveGroupClick(group)}
                           disabled={checked.size === 0}
                           className="h-8 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 text-sm font-medium text-emerald-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-emerald-500/20 transition-colors"
@@ -1188,6 +1345,47 @@ export default function SmartArchivePage() {
         }}
         workspaceName={pendingWorkspaceMerge?.name || ""}
         onConfirm={confirmWorkspaceMergeForGroup}
+      />
+
+      {playlistGroup && playlistDialogTrack && (
+        <PlaylistPickerDialog
+          isOpen
+          onClose={() => setPlaylistGroup(null)}
+          track={playlistDialogTrack}
+          selectedTrackIds={playlistTrackIds}
+          onAddToPlaylist={(playlistId, playlistName) => handleAddGroupToPlaylist(playlistId, playlistName)}
+          onCreatePlaylistClick={() => {
+            // Hand the checked ids to the create dialog before the picker
+            // closes, otherwise the selection is gone with the group state.
+            setPlaylistCreateGroup(playlistGroup);
+            setPlaylistGroup(null);
+            setShowCreatePlaylistDialog(true);
+          }}
+          tracksById={playlistPickerTracksById}
+        />
+      )}
+
+      <CreatePlaylistDialog
+        isOpen={showCreatePlaylistDialog}
+        onClose={() => {
+          setShowCreatePlaylistDialog(false);
+          setPlaylistCreateGroup(null);
+        }}
+        onCreate={handleCreatePlaylistForGroup}
+      />
+
+      <AlreadyInPlaylistDialog
+        isOpen={showAlreadyInPlaylistDialog}
+        onClose={() => {
+          setShowAlreadyInPlaylistDialog(false);
+          setAlreadyInPlaylistInfo(null);
+        }}
+        playlistName={alreadyInPlaylistInfo?.playlistName ?? ""}
+        duplicateTitles={(alreadyInPlaylistInfo?.duplicateIds ?? []).map(
+          (id) => allTracks.find((t) => t.id === id)?.title || "Untitled"
+        )}
+        addedCount={alreadyInPlaylistInfo?.addedCount ?? 0}
+        onAddAnyway={confirmAlreadyInPlaylistAdd}
       />
 
       {reuseConfirmTrack && (
