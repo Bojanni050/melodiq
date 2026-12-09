@@ -50,7 +50,7 @@ async function publishTracksForPublicRelease(
   const now = new Date();
   await db
     .update(tracks)
-    .set({ releaseStatus: "published", publishDate: now, updatedAt: now })
+    .set({ releaseStatus: "published", publishDate: now, doNotArchive: true, updatedAt: now })
     .where(
       and(
         inArray(tracks.id, trackIds),
@@ -461,7 +461,7 @@ export async function PATCH(
           // Only publish tracks that aren't already published.
           await db
             .update(tracks)
-            .set({ releaseStatus: "published", publishDate: now, updatedAt: now })
+            .set({ releaseStatus: "published", publishDate: now, doNotArchive: true, updatedAt: now })
             .where(
               and(
                 inArray(tracks.id, trackIds),

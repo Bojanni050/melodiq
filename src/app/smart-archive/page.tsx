@@ -751,29 +751,77 @@ export default function SmartArchivePage() {
     return group.tracks.filter((t) => checked.has(t.id) && !t.doNotArchive);
   }
 
-  // Flip the persisted protection flag. One row changes, so the group payload
-  // is patched locally instead of refetched; a failed request flips it back.
-  async function toggleDoNotArchive(track: GroupTrack) {
-    const next = !track.doNotArchive;
-    const apply = (value: boolean) =>
-      setGroups((prev) =>
-        prev.map((group) => ({
+  // A protected track leaves the page: Smart Archive only lists cleanup
+  // candidates. Removing it locally (and dropping a group that falls below two
+  // members, like the API does) keeps the list honest until the next fetch.
+  function removeTrackFromGroups(trackId: string) {
+    setGroups((prev) =>
+      prev
+        .map((group) => ({
           ...group,
-          tracks: group.tracks.map((t) => (t.id === track.id ? { ...t, doNotArchive: value } : t)),
+          tracks: group.tracks.filter((t) => t.id !== trackId),
         }))
-      );
-    apply(next);
+        .filter((group) => group.tracks.length >= 2)
+    );
+    setCheckedByGroup((prev) => {
+      const next: Record<string, Set<string>> = {};
+      for (const [groupId, ids] of Object.entries(prev)) {
+        if (!ids.has(trackId)) {
+          next[groupId] = ids;
+          continue;
+        }
+        const copy = new Set(ids);
+        copy.delete(trackId);
+        next[groupId] = copy;
+      }
+      return next;
+    });
+  }
+
+  async function patchDoNotArchive(trackId: string, value: boolean): Promise<boolean> {
     try {
-      const res = await fetch(`/api/tracks/${track.id}/do-not-archive`, {
+      const res = await fetch(`/api/tracks/${trackId}/do-not-archive`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ doNotArchive: next }),
+        body: JSON.stringify({ doNotArchive: value }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.ok;
     } catch {
-      apply(!next);
-      showToast({ title: "Couldn't update “Do not archive”", tone: "error" });
+      return false;
     }
+  }
+
+  // Flip the persisted protection flag. Turning it on excludes the track from
+  // Smart Archive, so the row disappears right away; the toast offers an undo
+  // because there is no row left to uncheck. Turning it off only happens from
+  // that undo (or a future view) and refetches, since the track has to come back.
+  async function setDoNotArchive(track: GroupTrack, value: boolean) {
+    if (!value) {
+      const ok = await patchDoNotArchive(track.id, false);
+      if (!ok) {
+        showToast({ title: "Couldn't update “Do not archive”", tone: "error" });
+        return;
+      }
+      await fetchGroups();
+      return;
+    }
+
+    removeTrackFromGroups(track.id);
+    const ok = await patchDoNotArchive(track.id, true);
+    if (!ok) {
+      showToast({ title: "Couldn't update “Do not archive”", tone: "error" });
+      await fetchGroups();
+      return;
+    }
+    showToast({
+      title: "Excluded from Smart Archive",
+      message: `“${track.title || "Untitled"}” is marked “Do not archive” and won't show up here.`,
+      action: { label: "Undo", onClick: () => void setDoNotArchive(track, false) },
+    });
+  }
+
+  function toggleDoNotArchive(track: GroupTrack) {
+    void setDoNotArchive(track, !track.doNotArchive);
   }
 
   function handleArchiveSingle(track: GroupTrack) {
@@ -1163,8 +1211,8 @@ export default function SmartArchivePage() {
                                     className="inline-flex items-center gap-1 shrink-0 cursor-pointer select-none"
                                     onClick={(e) => e.stopPropagation()}
                                     title={track.doNotArchive
-                                      ? "This track is skipped by archive actions. Uncheck to allow archiving again."
-                                      : "Protect this track: archive actions will skip it"}
+                                      ? "This track is skipped by archive actions."
+                                      : "Exclude this track from Smart Archive: archive actions will skip it"}
                                   >
                                     <input
                                       type="checkbox"

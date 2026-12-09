@@ -80,6 +80,18 @@ export default function ToastHost() {
               <p className="text-sm font-semibold text-ink">{toast.title}</p>
               {toast.message ? <p className="text-xs text-ink-muted">{toast.message}</p> : null}
             </div>
+            {toast.action ? (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onClick();
+                  setToasts((prev) => prev.filter((item) => item.id !== toast.id));
+                }}
+                className="shrink-0 rounded px-2 py-1 text-xs font-semibold text-accent hover:bg-accent/10"
+              >
+                {toast.action.label}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}

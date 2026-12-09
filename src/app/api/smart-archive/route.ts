@@ -64,6 +64,21 @@ export async function GET() {
   const { userId } = auth;
 
   try {
+    // Published tracks are keepers: they carry the "Do not archive" flag and
+    // therefore never show up here. The publish endpoints set it too; this
+    // catches tracks published before the flag existed (the container only
+    // pushes the schema, so there is no migration runner to run a data fix).
+    await db
+      .update(tracks)
+      .set({ doNotArchive: true })
+      .where(
+        and(
+          eq(tracks.userId, userId),
+          eq(tracks.releaseStatus, "published"),
+          eq(tracks.doNotArchive, false)
+        )
+      );
+
     const groups = await findDuplicateCandidateGroups(userId);
     const allTrackIds = Array.from(new Set(groups.flatMap((group) => group.trackIds)));
 
@@ -162,8 +177,15 @@ export async function GET() {
         // group-level chip.
         language: languageLabel(group.language),
         tracks: group.trackIds
-          // No filter on warnings: published / Master Track / playlist members
-          // are all offered, because archiving them is the user's choice. The
+          // Tracks marked "Do not archive" (by the user, or automatically
+          // because they are published) are left out entirely: this is the
+          // cleanup view, a keeper does not belong in it.
+          .filter((trackId) => {
+            const track = trackById.get(trackId);
+            return !track || !track.doNotArchive;
+          })
+          // No filter on warnings: Master Track / playlist members are still
+          // offered, because archiving them is the user's choice. The
           // confirmation dialog surfaces the reasons instead.
           .map((trackId): GuardedTrack => {
             const track = trackById.get(trackId);

@@ -9,10 +9,17 @@
  */
 export type ToastTone = "success" | "error" | "info";
 
+export interface AppToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface AppToastDetail {
   title: string;
   message?: string;
   tone?: ToastTone;
+  // Optional inline action (e.g. "Undo") for a change the user may want back.
+  action?: AppToastAction;
 }
 
 export const TOAST_EVENT = "melodiq:toast";
