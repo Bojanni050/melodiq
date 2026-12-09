@@ -242,6 +242,77 @@ describe("groupBySimilarity", () => {
   });
 });
 
+describe("groupBySimilarity cohesion (average linkage)", () => {
+  it("does not chain loosely related variants into one mega-group", () => {
+    // A~B and B~C each clear the threshold, but A~C is far below it. The old
+    // single-linkage union-find merged all three through B; average linkage
+    // must keep the pairs apart instead of pretending A and C are duplicates.
+    const tracks: TrackForSimilarity[] = [
+      track({ id: "a", prompt: "alpha beta gamma delta" }),
+      track({ id: "b", prompt: "beta gamma delta epsilon" }),
+      track({ id: "c", prompt: "gamma delta epsilon zeta" }),
+    ];
+
+    expect(computePairScore(tracks[0], tracks[1]).score).toBeGreaterThanOrEqual(0.55);
+    expect(computePairScore(tracks[1], tracks[2]).score).toBeGreaterThanOrEqual(0.55);
+    expect(computePairScore(tracks[0], tracks[2]).score).toBeLessThan(0.55);
+
+    const groups = groupBySimilarity(tracks);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].trackIds.sort()).toEqual(["a", "b"]);
+  });
+
+  it("keeps a genuine family of variants together", () => {
+    const lyrics = "walking down the street tonight feeling free and alive under the city lights";
+    const tracks: TrackForSimilarity[] = [
+      track({ id: "a", lyrics }),
+      track({ id: "b", lyrics }),
+      track({ id: "c", lyrics }),
+    ];
+
+    const groups = groupBySimilarity(tracks);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].trackIds.sort()).toEqual(["a", "b", "c"]);
+    expect(groups[0].score).toBe(1);
+  });
+
+  it("reports the mean of every pair, and never below the threshold", () => {
+    // Three variants share lyrics / prompt / audio DNA, one is a looser but
+    // still valid match. The group score must reflect all six pairs, not only
+    // the strong ones, and average linkage guarantees it stays >= minScore.
+    const lyrics = "walking down the street tonight feeling free and alive under the city lights";
+    const tracks: TrackForSimilarity[] = [
+      track({ id: "a", lyrics }),
+      track({ id: "b", lyrics }),
+      track({ id: "c", lyrics }),
+      track({ id: "d", lyrics: "walking down the street tonight feeling free and alive under the city light" }),
+    ];
+
+    const groups = groupBySimilarity(tracks);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].trackIds).toHaveLength(4);
+    expect(groups[0].score).toBeGreaterThanOrEqual(DEFAULT_SIMILARITY_THRESHOLD);
+    expect(groups[0].score).toBeLessThan(1);
+  });
+
+  it("sorts the strongest group first", () => {
+    const strongLyrics = "the same exact words repeated over and over in this song";
+    const mediumPrompt = "upbeat synthwave pop with dreamy female vocals";
+
+    const tracks: TrackForSimilarity[] = [
+      track({ id: "a", lyrics: strongLyrics }),
+      track({ id: "b", lyrics: strongLyrics }),
+      track({ id: "c", prompt: "upbeat synthwave pop with dreamy female vocal" }),
+      track({ id: "d", prompt: mediumPrompt }),
+    ];
+
+    const groups = groupBySimilarity(tracks);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].trackIds.sort()).toEqual(["a", "b"]);
+    expect(groups[0].score).toBeGreaterThan(groups[1].score);
+  });
+});
+
 describe("filterArchivableCandidates (removed)", () => {
   // Archiving is no longer a blocked operation: published / Master Track /
   // playlist members are offered like any other candidate, and the UI warns

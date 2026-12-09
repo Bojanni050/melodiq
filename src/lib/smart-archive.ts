@@ -271,74 +271,182 @@ export function computePairScore(
   return { score, matchedOn };
 }
 
-// Pure, unit-testable: pairwise scoring + union-find clustering on pairs
-// scoring >= minScore. Groups of size 1 (no match) are dropped.
+// Whether both tracks actually carry the data a signal needs. Used when
+// summarising a finished group: a signal is only advertised when it matched in
+// the majority of the pairs where it could be compared, so one stray pair
+// cannot label a whole group.
+function isSignalComparable(
+  signal: SimilarityMatchSignal,
+  a: TrackForSimilarity,
+  b: TrackForSimilarity
+): boolean {
+  switch (signal) {
+    case "lyrics":
+      return !!(a.lyrics?.trim() && b.lyrics?.trim());
+    case "prompt":
+      return !!(a.prompt?.trim() && b.prompt?.trim());
+    case "audioDna":
+      return !!(a.audioDna && b.audioDna);
+    case "language":
+      return !!(normalizeLanguage(a.language) && normalizeLanguage(b.language));
+    case "title":
+      return !!(a.title?.trim() || b.title?.trim());
+  }
+}
+
+// Signals that can be shown as a reason for a group. Title is deliberately
+// absent: it never carries a match on its own (see computePairScore).
+const GROUP_SIGNALS: SimilarityMatchSignal[] = ["lyrics", "prompt", "audioDna", "language"];
+
+// Pure, unit-testable: pairwise scoring + average-linkage clustering. Groups of
+// size 1 (no match) are dropped.
+//
+// The previous implementation used single-linkage union-find: any pair above
+// the threshold merged two clusters, so A~B and B~C pulled A and C into one
+// group even when A and C were barely related. A library with a handful of
+// variants could collapse into one giant "duplicate" group that way. Average
+// linkage fixes that: a track only joins a group when its *mean* score against
+// every current member clears the threshold. That still lets a real family of
+// variants grow (each new version resembles the family, not just one sibling),
+// and it guarantees the reported group score stays at or above the threshold.
 export function groupBySimilarity(
   tracksForSimilarity: TrackForSimilarity[],
   minScore: number = DEFAULT_SIMILARITY_THRESHOLD
 ): SimilarityCandidateGroup[] {
-  const parent = new Map<string, string>();
-  for (const t of tracksForSimilarity) parent.set(t.id, t.id);
-
-  function find(id: string): string {
-    let root = id;
-    while (parent.get(root) !== root) root = parent.get(root)!;
-    parent.set(id, root);
-    return root;
-  }
-  function union(a: string, b: string) {
-    const ra = find(a);
-    const rb = find(b);
-    if (ra !== rb) parent.set(ra, rb);
+  // The score matrix is indexed by position, so a duplicated id would make two
+  // rows overwrite each other's scores. The DB cannot produce one, but the
+  // function is exported and used in tests, so guard it here.
+  const tracks: TrackForSimilarity[] = [];
+  const seenIds = new Set<string>();
+  for (const track of tracksForSimilarity) {
+    if (seenIds.has(track.id)) continue;
+    seenIds.add(track.id);
+    tracks.push(track);
   }
 
-  type Edge = { a: string; b: string; score: number; matchedOn: SimilarityMatchSignal[] };
-  const edges: Edge[] = [];
+  const n = tracks.length;
+  if (n < 2) return [];
 
-  for (let i = 0; i < tracksForSimilarity.length; i++) {
-    for (let j = i + 1; j < tracksForSimilarity.length; j++) {
-      const { score, matchedOn } = computePairScore(tracksForSimilarity[i], tracksForSimilarity[j]);
+  // Pairwise scores in a flat float matrix. Tokenization is already cached per
+  // track, so during cluster growth a lookup is much cheaper than another
+  // computePairScore call, and a Float32Array avoids an n² object graph.
+  const scores = new Float32Array(n * n);
+  const qualifyingEdges: { a: number; b: number; score: number }[] = [];
+
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const { score, matchedOn } = computePairScore(tracks[i], tracks[j]);
+      scores[i * n + j] = score;
+      scores[j * n + i] = score;
       if (score >= minScore && matchedOn.length > 0) {
-        edges.push({ a: tracksForSimilarity[i].id, b: tracksForSimilarity[j].id, score, matchedOn });
+        qualifyingEdges.push({ a: i, b: j, score });
       }
     }
   }
 
-  for (const edge of edges) union(edge.a, edge.b);
+  // Strongest pairs become seeds. A seed only starts a group when neither of
+  // its tracks was claimed by an earlier (stronger) group.
+  qualifyingEdges.sort((x, y) => y.score - x.score);
 
-  const groups = new Map<string, { trackIds: Set<string>; scores: number[]; matchedOn: Set<SimilarityMatchSignal> }>();
-  for (const edge of edges) {
-    const root = find(edge.a);
-    if (!groups.has(root)) groups.set(root, { trackIds: new Set(), scores: [], matchedOn: new Set() });
-    const g = groups.get(root)!;
-    g.trackIds.add(edge.a);
-    g.trackIds.add(edge.b);
-    g.scores.push(edge.score);
-    edge.matchedOn.forEach((m) => g.matchedOn.add(m));
+  const assigned = new Uint8Array(n);
+  const groupMembers: number[][] = [];
+
+  for (const seed of qualifyingEdges) {
+    if (assigned[seed.a] || assigned[seed.b]) continue;
+
+    const members = [seed.a, seed.b];
+    assigned[seed.a] = 1;
+    assigned[seed.b] = 1;
+
+    // Running sum of each unassigned track's score against the group, kept up
+    // to date as members are added, so the average is O(1) per candidate.
+    const scoreSum = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      if (assigned[k]) continue;
+      scoreSum[k] = scores[k * n + seed.a] + scores[k * n + seed.b];
+    }
+
+    for (;;) {
+      let best = -1;
+      let bestAverage = minScore;
+
+      for (let k = 0; k < n; k++) {
+        if (assigned[k]) continue;
+        const average = scoreSum[k] / members.length;
+        if (average >= bestAverage) {
+          best = k;
+          bestAverage = average;
+        }
+      }
+
+      if (best < 0) break;
+
+      assigned[best] = 1;
+      members.push(best);
+      for (let k = 0; k < n; k++) {
+        if (assigned[k]) continue;
+        scoreSum[k] += scores[k * n + best];
+      }
+    }
+
+    groupMembers.push(members);
   }
 
-  // Dominant language = the one shared by the most members. A group only gets a
-  // language when every member that has one agrees; a single outlier (say one
-  // translated track in a Dutch group) leaves the label off rather than
-  // claiming something untrue.
-  const languageById = new Map(tracksForSimilarity.map((t) => [t.id, normalizeLanguage(t.language)]));
+  return groupMembers
+    .map((members) => {
+      // Honest group score: the mean of *every* pair inside the group, not just
+      // the accepted links (the old code averaged only edges above the
+      // threshold, so a chained group reported an inflated number).
+      let scoreSum = 0;
+      let pairCount = 0;
+      const signalHits = new Map<SimilarityMatchSignal, number>();
+      const signalComparable = new Map<SimilarityMatchSignal, number>();
 
-  return Array.from(groups.entries())
-    .filter(([, g]) => g.trackIds.size >= 2)
-    .map(([root, g]) => {
-      const memberLanguages = Array.from(g.trackIds)
-        .map((id) => languageById.get(id) ?? null)
-        .filter((l): l is string => l !== null);
-      const unique = new Set(memberLanguages);
-      const language = unique.size === 1 ? Array.from(unique)[0] : null;
+      for (let x = 0; x < members.length; x++) {
+        for (let y = x + 1; y < members.length; y++) {
+          const a = tracks[members[x]];
+          const b = tracks[members[y]];
+          scoreSum += scores[members[x] * n + members[y]];
+          pairCount++;
+
+          const { matchedOn } = computePairScore(a, b);
+          for (const signal of matchedOn) {
+            signalHits.set(signal, (signalHits.get(signal) ?? 0) + 1);
+          }
+          for (const signal of GROUP_SIGNALS) {
+            if (isSignalComparable(signal, a, b)) {
+              signalComparable.set(signal, (signalComparable.get(signal) ?? 0) + 1);
+            }
+          }
+        }
+      }
+
+      const matchedOn = GROUP_SIGNALS.filter((signal) => {
+        const hits = signalHits.get(signal) ?? 0;
+        const comparable = signalComparable.get(signal) ?? 0;
+        return hits > 0 && hits * 2 >= comparable;
+      }).sort((a, b) => (signalHits.get(b) ?? 0) - (signalHits.get(a) ?? 0));
+
+      // A group only gets a language when every member that has one agrees; a
+      // single outlier (say one translated track in a Dutch group) leaves the
+      // label off rather than claiming something untrue.
+      const memberLanguages = members
+        .map((index) => normalizeLanguage(tracks[index].language))
+        .filter((language): language is string => language !== null);
+      const uniqueLanguages = new Set(memberLanguages);
+      const language = uniqueLanguages.size === 1 ? Array.from(uniqueLanguages)[0] : null;
+
       return {
-        id: root,
-        trackIds: Array.from(g.trackIds),
-        score: g.scores.reduce((sum, s) => sum + s, 0) / g.scores.length,
-        matchedOn: Array.from(g.matchedOn),
+        // The seed track anchors the id so it stays stable while the group's
+        // membership grows or its other members are archived.
+        id: tracks[members[0]].id,
+        trackIds: members.map((index) => tracks[index].id),
+        score: pairCount > 0 ? scoreSum / pairCount : 0,
+        matchedOn,
         language,
       };
-    });
+    })
+    .sort((a, b) => b.score - a.score);
 }
 
 function parseAudioDnaJson(raw: string | null): AudioDna | null {

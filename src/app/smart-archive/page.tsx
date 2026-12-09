@@ -752,7 +752,27 @@ export default function SmartArchivePage() {
                           return (
                             <div key={track.id}>
                             <div
-                              className={`flex items-center gap-3 px-4 py-3 ${track.warnings.length > 0 ? "bg-amber-500/[0.04]" : ""}`}
+                              className={`flex items-center gap-3 px-4 py-3 transition-colors ${
+                                checked.has(track.id)
+                                  ? "bg-accent/[0.06]"
+                                  : track.warnings.length > 0
+                                    ? "bg-amber-500/[0.04]"
+                                    : ""
+                              }`}
+                              // Shift/Ctrl-click anywhere on the row adjusts the
+                              // selection, just like a Library track card. A plain
+                              // click stays neutral so the play/title/menu buttons
+                              // keep their own behaviour, and the checkbox handles
+                              // its own click without bubbling here.
+                              onClick={(e) => {
+                                const mode = selectionModeFromEvent(e);
+                                if (mode === "toggle") return;
+                                // Shift-click can leave a native text selection
+                                // across the rows; clear it so the range highlight
+                                // does not look like a broken selection.
+                                window.getSelection()?.removeAllRanges();
+                                toggleTrack(group.id, track.id, mode);
+                              }}
                             >
                               <input
                                 type="checkbox"
@@ -761,6 +781,9 @@ export default function SmartArchivePage() {
                                 // change event carries no modifier keys, and this
                                 // checkbox is controlled — the state update is the
                                 // only thing that decides the new checked value.
+                                // readOnly keeps React from also treating it as an
+                                // uncontrolled field.
+                                readOnly
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   toggleTrack(group.id, track.id, selectionModeFromEvent(e));
@@ -807,6 +830,11 @@ export default function SmartArchivePage() {
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
+                                      const mode = selectionModeFromEvent(e);
+                                      if (mode !== "toggle") {
+                                        toggleTrack(group.id, track.id, mode);
+                                        return;
+                                      }
                                       if (showDetailPanel && detailTrackId === track.id) {
                                         setShowDetailPanel(false);
                                         setDetailTrackId(null);

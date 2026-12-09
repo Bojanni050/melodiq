@@ -406,6 +406,8 @@ Een track kan tegelijk verborgen én gearchiveerd zijn. Herstellen in het Archie
 
 De pagina **Slim Archief** (sidebar) groepeert tracks met vergelijkbare lyrics, prompt, audio DNA **en taal**, zodat je duplicates kunt vergelijken en er een kunt verbergen of archiveren.
 
+- Een track komt alleen in een groep als hij **op de hele groep lijkt**, niet op één lid. Twee losse paren (A lijkt op B, B lijkt op C) worden dus niet meer via B aan elkaar geplakt tot één grote groep waarin A en C niets met elkaar te maken hebben. Groepen staan op sterkte gesorteerd: de duidelijkste duplicaten bovenaan.
+- Het percentage bij een groep is het **gemiddelde van alle onderlinge paren** in die groep, niet alleen van de sterkste matches. Zo zie je meteen hoe hecht een groep echt is.
 - De taal van de lyrics telt mee in de vergelijking. Twee tracks in verschillende talen die alleen een stijlbeschrijving delen, worden niet meer als duplicaat voorgesteld.
 - Ligt er een taallabel bij een groep, dan hebben alle tracks in die groep dezelfde taal. Zonder label is de taal onbekend of verschillend.
 - De taal wordt bepaald **zodra de track klaarstaat** — bij het uploaden en bij elke provider-webhook, dus niet meer pas als je hem afspeelt. Daardoor telt de taal vanaf het begin mee, ook op een bibliotheek die je nog niet hebt afgespeeld. Voor bestaande tracks wordt de taal alsnog ingevuld zodra je ze afspeelt.
@@ -439,7 +441,7 @@ In alle tracklijsten (Library, Playlists, Workspaces, Releases, Archief) en in *
 
 Een **Shift-klik of Ctrl-klik op de trackkaart zelf** past de selectie aan en opent géén detailvenster — alleen een gewone klik opent de track.
 
-Bij Slim Archief werkt de range-selectie per groep: je kunt dus binnen één groep een bereik aanvinken zonder de andere groepen mee te nemen. Geblokkeerde tracks (published, Master Track of in een playlist) worden nooit meegenomen, ook niet als ze in het bereik vallen.
+Bij Slim Archief werkt de range-selectie per groep: je kunt dus binnen één groep een bereik aanvinken zonder de andere groepen mee te nemen. Je hoeft daarvoor niet op het kleine vinkje te mikken: **Shift- of Ctrl-klik ergens op de rij** past de selectie aan, en een aangevinkte rij krijgt een lichte highlight zodat je de selectie blijft zien. Publiced tracks, Master Tracks en playlist-tracks zijn gewoon selecteerbaar; de bevestiging waarschuwt per track.
 
 #### Select all per groep (Slim Archief)
 
@@ -449,7 +451,6 @@ Rechtsboven in elke groep staat een **Select all**-knop:
 - **Deselect all** haalt ze er weer allemaal uit
 - Het bolletje ervoor toont de voortgang net als in de hoofdtracklijst: leeg ringje = niets geselecteerd, half gevuld = gedeeltelijk, vol = alles
 - De knop werkt per groep: hij raakt de andere groepen niet aan
-- Geblokkeerde tracks worden overslagen, dus die worden nooit geselecteerd
-- Is een groep volledig geblokkeerd, dan verschijnt de knop helemaal niet
+- Alle tracks in de groep tellen mee, ook published of Master Tracks — die zijn nu selecteerbaar en krijgen bij archiveren een waarschuwing
 
 Handig om snel een hele groep duplicaten in één keer te archiveren: **Select all** → **Archive selected (n)**.
