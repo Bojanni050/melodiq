@@ -54,6 +54,8 @@ type GuardedTrack = {
   // and the bulk move can skip tracks already in the target workspace.
   workspaceId: string | null;
   workspaceName: string | null;
+  // Smart Archive-bescherming: true = overslaan bij (bulk)archiveren.
+  doNotArchive: boolean;
 };
 
 export async function GET() {
@@ -101,6 +103,7 @@ export async function GET() {
           composerName: tracks.composerName,
           writerName: tracks.writerName,
           workspaceId: tracks.workspaceId,
+          doNotArchive: tracks.doNotArchive,
         })
         .from(tracks)
         .where(and(inArray(tracks.id, allTrackIds), eq(tracks.userId, userId))),
@@ -198,6 +201,7 @@ export async function GET() {
               workspaceName: track?.workspaceId
                 ? (workspaceNameById.get(track.workspaceId) ?? null)
                 : null,
+              doNotArchive: track?.doNotArchive ?? false,
             };
           }),
       }))

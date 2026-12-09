@@ -19,6 +19,7 @@ import { formatDuration } from "@/lib/track-utils";
 import { isLyricsTaskSubmission } from "@/lib/parse-lyrics";
 import TrackDnaPanel from "@/components/tracks/TrackDnaPanel";
 import TrackOptionsMenu from "@/components/tracks/TrackOptionsMenu";
+import TrackEditPanel from "@/components/tracks/TrackEditPanel";
 import MoveToWorkspaceDialog from "@/components/tracks/MoveToWorkspaceDialog";
 import MergeWorkspaceDialog from "@/components/tracks/MergeWorkspaceDialog";
 import TrackDetail, { type TrackDetailTrack } from "@/components/TrackDetail";
@@ -69,6 +70,9 @@ type GroupTrack = {
   // the server could not name (or tracks without an assignment yet).
   workspaceId: string | null;
   workspaceName: string | null;
+  // Smart Archive-bescherming: true = deze track wordt bij (bulk)archiveren
+  // overgeslagen. Standaard false.
+  doNotArchive: boolean;
 };
 
 type SmartArchiveGroup = {
@@ -203,8 +207,27 @@ export default function SmartArchivePage() {
   const [showDetailPanel, setShowDetailPanel] = useState(false);
   const rightPanelWidth = usePlayerStore((s) => s.rightPanelWidth);
   const setRightPanelWidth = usePlayerStore((s) => s.setRightPanelWidth);
+  // Edit Track Details: the same full edit panel the Library opens from its
+  // row menu. The menu entry already existed here but had no handler, so it
+  // did nothing on this page.
+  const [editingTrack, setEditingTrack] = useState<TrackItem | null>(null);
 
   const allTracks = useMemo(() => groups.flatMap((group) => group.tracks), [groups]);
+
+  // Suggestions for the edit panel's artist/composer/writer fields, gathered
+  // from the tracks this page already loaded (the Library does the same).
+  const knownArtistNames = useMemo(
+    () => Array.from(new Set(allTracks.map((t) => t.artistName).filter((n): n is string => Boolean(n)))),
+    [allTracks]
+  );
+  const knownComposerNames = useMemo(
+    () => Array.from(new Set(allTracks.map((t) => t.composerName).filter((n): n is string => Boolean(n)))),
+    [allTracks]
+  );
+  const knownWriterNames = useMemo(
+    () => Array.from(new Set(allTracks.map((t) => t.writerName).filter((n): n is string => Boolean(n)))),
+    [allTracks]
+  );
 
   const detailTrack = useMemo(() => {
     if (!detailTrackId) return null;
@@ -529,6 +552,10 @@ export default function SmartArchivePage() {
   function handleArchiveGroupClick(group: SmartArchiveGroup) {
     const ids = checkedByGroup[group.id] ?? new Set<string>();
     if (ids.size === 0) return;
+    if (archivableTracksOfGroup(group).length === 0) {
+      showToast({ title: "All selected tracks are marked “Do not archive”", tone: "info" });
+      return;
+    }
     setConfirmGroup(group);
   }
 
@@ -680,7 +707,7 @@ export default function SmartArchivePage() {
   async function executeArchiveConfirmedGroup() {
     if (!confirmGroup) return;
     const group = confirmGroup;
-    const ids = Array.from(checkedByGroup[group.id] ?? []);
+    const ids = archivableTracksOfGroup(group).map((t) => t.id);
     if (ids.length === 0) {
       setConfirmGroup(null);
       return;
@@ -716,7 +743,44 @@ export default function SmartArchivePage() {
     await fetchGroups();
   }
 
+  // A track can be protected from archiving with the "Do not archive" toggle.
+  // Every archive path filters on it here, so the bulk dialog, the single-row
+  // menu and the actual POST loop all agree on what may be archived.
+  function archivableTracksOfGroup(group: SmartArchiveGroup): GroupTrack[] {
+    const checked = checkedByGroup[group.id] ?? new Set<string>();
+    return group.tracks.filter((t) => checked.has(t.id) && !t.doNotArchive);
+  }
+
+  // Flip the persisted protection flag. One row changes, so the group payload
+  // is patched locally instead of refetched; a failed request flips it back.
+  async function toggleDoNotArchive(track: GroupTrack) {
+    const next = !track.doNotArchive;
+    const apply = (value: boolean) =>
+      setGroups((prev) =>
+        prev.map((group) => ({
+          ...group,
+          tracks: group.tracks.map((t) => (t.id === track.id ? { ...t, doNotArchive: value } : t)),
+        }))
+      );
+    apply(next);
+    try {
+      const res = await fetch(`/api/tracks/${track.id}/do-not-archive`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ doNotArchive: next }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch {
+      apply(!next);
+      showToast({ title: "Couldn't update “Do not archive”", tone: "error" });
+    }
+  }
+
   function handleArchiveSingle(track: GroupTrack) {
+    if (track.doNotArchive) {
+      showToast({ title: "This track is marked “Do not archive”", tone: "info" });
+      return;
+    }
     const group = groups.find((g) => g.tracks.some((t) => t.id === track.id));
     if (!group) return;
     // Reuse the existing confirmation flow by pre-selecting just this track,
@@ -726,9 +790,12 @@ export default function SmartArchivePage() {
   }
 
   const selectedOutputLabel = outputDevices.find((d) => d.deviceId === selectedOutputId)?.label;
-  const confirmTracks = confirmGroup
-    ? confirmGroup.tracks.filter((t) => (checkedByGroup[confirmGroup.id] ?? new Set()).has(t.id))
-    : [];
+  const confirmTracks = confirmGroup ? archivableTracksOfGroup(confirmGroup) : [];
+  // Selected tracks the user protected from archiving. The dialog mentions
+  // them instead of silently dropping them from the count.
+  const confirmSkippedCount = confirmGroup
+    ? (checkedByGroup[confirmGroup.id]?.size ?? 0) - confirmTracks.length
+    : 0;
   const moveTracks = moveGroup
     ? moveGroup.tracks.filter((t) => (checkedByGroup[moveGroup.id] ?? new Set()).has(t.id))
     : [];
@@ -839,6 +906,9 @@ export default function SmartArchivePage() {
               <div className="space-y-5">
                 {groups.map((group) => {
                   const checked = checkedByGroup[group.id] ?? new Set<string>();
+                  // Archive acts only on the checked tracks that are not protected
+                  // by the "Do not archive" toggle, so the button counts those.
+                  const archivableCount = group.tracks.filter((t) => checked.has(t.id) && !t.doNotArchive).length;
                   const selectableIds = selectableTrackIdsByGroup[group.id] ?? [];
                   const selectableCount = selectableIds.length;
                   const selectedSelectableCount = selectableIds.filter((id) => checked.has(id)).length;
@@ -1089,6 +1159,23 @@ export default function SmartArchivePage() {
                                     </span>
                                   )}
                                   <span className="text-[10px] text-ink-dim shrink-0">{formatDuration(track.duration)}</span>
+                                  <label
+                                    className="inline-flex items-center gap-1 shrink-0 cursor-pointer select-none"
+                                    onClick={(e) => e.stopPropagation()}
+                                    title={track.doNotArchive
+                                      ? "This track is skipped by archive actions. Uncheck to allow archiving again."
+                                      : "Protect this track: archive actions will skip it"}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={track.doNotArchive}
+                                      onChange={() => void toggleDoNotArchive(track)}
+                                      className="accent-amber-400"
+                                    />
+                                    <span className={`text-[10px] ${track.doNotArchive ? "text-amber-200" : "text-ink-dim"}`}>
+                                      Do not archive
+                                    </span>
+                                  </label>
                                   {track.status === "done" && (
                                     <button
                                       type="button"
@@ -1137,6 +1224,9 @@ export default function SmartArchivePage() {
                                       }}
                                       onHideClick={() => void handleHideSingle(track)}
                                       onArchiveClick={() => handleArchiveSingle(track)}
+                                      archiveDisabled={track.doNotArchive}
+                                      archiveDisabledReason="This track is marked “Do not archive”"
+                                      onEditDetails={() => setEditingTrack(groupTrackToTrackItem(track))}
                                       onGoToTrackClick={() => goToTrackInLibrary(track.id)}
                                       onReusePrompt={handleReusePrompt}
                                       onChanged={() => void fetchGroups()}
@@ -1203,10 +1293,15 @@ export default function SmartArchivePage() {
                         <button
                           type="button"
                           onClick={() => handleArchiveGroupClick(group)}
-                          disabled={archiving || checked.size === 0}
+                          disabled={archiving || archivableCount === 0}
                           className="h-8 rounded-full bg-white px-3 text-sm font-medium text-black disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent-strong transition-colors"
+                          title={
+                            archivableCount < checked.size
+                              ? "Tracks marked “Do not archive” are skipped"
+                              : undefined
+                          }
                         >
-                          Archive selected ({checked.size})
+                          Archive selected ({archivableCount})
                         </button>
                       </div>
                     </div>
@@ -1257,6 +1352,12 @@ export default function SmartArchivePage() {
               <p className="text-sm text-ink-dim mt-1">
                 The original MP3 and Track DNA are always kept. Anything listed below is permanently deleted.
               </p>
+              {confirmSkippedCount > 0 && (
+                <p className="text-sm text-amber-300/90 mt-2">
+                  {confirmSkippedCount} selected track{confirmSkippedCount === 1 ? " is" : "s are"} marked
+                  “Do not archive” and will be skipped.
+                </p>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -1390,6 +1491,37 @@ export default function SmartArchivePage() {
         addedCount={alreadyInPlaylistInfo?.addedCount ?? 0}
         onAddAnyway={confirmAlreadyInPlaylistAdd}
       />
+
+      {editingTrack && (
+        <TrackEditPanel
+          track={editingTrack}
+          knownArtistNames={knownArtistNames}
+          knownComposerNames={knownComposerNames}
+          knownWriterNames={knownWriterNames}
+          onClose={() => setEditingTrack(null)}
+          onSaved={(updated) => {
+            // The row shows the title and the prompt/lyrics snippets from the
+            // group payload, so fold the saved values back in; a refetch then
+            // refreshes everything derived from the full track row.
+            setGroups((prev) =>
+              prev.map((group) => ({
+                ...group,
+                tracks: group.tracks.map((t) =>
+                  t.id === updated.id
+                    ? {
+                        ...t,
+                        title: updated.title,
+                        promptSnippet: updated.prompt ? updated.prompt.slice(0, 200) : t.promptSnippet,
+                        lyricsSnippet: updated.lyrics ? updated.lyrics.slice(0, 200) : t.lyricsSnippet,
+                      }
+                    : t
+                ),
+              }))
+            );
+            void fetchGroups();
+          }}
+        />
+      )}
 
       {reuseConfirmTrack && (
         <ReuseConfirmDialog

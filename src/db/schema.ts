@@ -269,6 +269,10 @@ export const tracks = pgTable("tracks", {
   hiddenAt: timestamp("hidden_at"),
   archivedAt: timestamp("archived_at"),
   deletedAt: timestamp("deleted_at"),
+  // Bescherming tegen archiveren, gezet vanuit de Smart Archive. Een track met
+  // deze vlag wordt bij (bulk)archiveren overgeslagen; er wordt niets aan de
+  // track zelf gewijzigd. Standaard false, dus opt-in per track.
+  doNotArchive: boolean("do_not_archive").default(false).notNull(),
   // Stamped by a DB trigger (see init.ts) the moment status first transitions
   // into "done"/"failed" — createdAt to completedAt is the generation time.
   completedAt: timestamp("completed_at"),

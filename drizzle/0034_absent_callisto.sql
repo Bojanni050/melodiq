@@ -1,0 +1,1 @@
+ALTER TABLE "tracks" ADD COLUMN "do_not_archive" boolean DEFAULT false NOT NULL;

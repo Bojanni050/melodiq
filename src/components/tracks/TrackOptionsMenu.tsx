@@ -26,6 +26,10 @@ interface TrackOptionsMenuProps {
   onReusePrompt?: (track: TrackItem, scope: ReuseScope) => void;
   onHideClick?: () => void;
   onArchiveClick?: () => void;
+  /** Disables only the Archive entry (e.g. the track is marked do-not-archive). */
+  archiveDisabled?: boolean;
+  archiveDisabledReason?: string;
+  onEditDetails?: () => void;
   onGoToTrackClick?: () => void;
   /**
    * Fired after a menu action changed something the parent displays. Slim
@@ -51,6 +55,9 @@ export default function TrackOptionsMenu({
   onReusePrompt,
   onHideClick,
   onArchiveClick,
+  archiveDisabled,
+  archiveDisabledReason,
+  onEditDetails,
   onGoToTrackClick,
   onChanged,
 }: TrackOptionsMenuProps) {
@@ -235,6 +242,9 @@ export default function TrackOptionsMenu({
         replaceAudioProcessing={actions.replaceAudioProcessing}
         onHideClick={onHideClick}
         onArchiveClick={onArchiveClick}
+        archiveDisabled={archiveDisabled}
+        archiveDisabledReason={archiveDisabledReason}
+        onEditDetails={onEditDetails}
         onGoToTrackClick={onGoToTrackClick}
         onCreateVoiceFromTrack={
           canCreateVoiceFromTrack ? () => setShowCreateVoiceDialog(true) : undefined
