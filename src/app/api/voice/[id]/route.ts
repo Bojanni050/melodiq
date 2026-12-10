@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { clonedVoices } from "@/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { requireAuth } from "@/lib/require-auth";
 
 const MAX_NAME_LENGTH = 120;
@@ -87,7 +87,10 @@ export async function PATCH(
  *
  * When the deleted row was the selected voice, the newest remaining completed
  * voice takes the selection so the Studio keeps sending a persona instead of
- * quietly falling back to none. The response carries the refreshed list.
+ * quietly falling back to none. The response carries the refreshed list, with
+ * the same "failed clones are not voices" filter as `GET /api/voice` — the
+ * picker swaps its state with it, so an unfiltered list would put rejected rows
+ * back on screen.
  */
 export async function DELETE(
   _request: NextRequest,
@@ -134,7 +137,7 @@ export async function DELETE(
   const voices = await db
     .select()
     .from(clonedVoices)
-    .where(eq(clonedVoices.userId, userId))
+    .where(and(eq(clonedVoices.userId, userId), ne(clonedVoices.status, "failed")))
     .orderBy(desc(clonedVoices.createdAt));
 
   return NextResponse.json({ deleted: true, voices });

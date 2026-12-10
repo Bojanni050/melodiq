@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { clonedVoices } from "@/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { requireAuth } from "@/lib/require-auth";
 
 /**
@@ -13,6 +13,12 @@ import { requireAuth } from "@/lib/require-auth";
  * `voiceId: null` clears the selection: the picker's "no saved voice" option
  * has to mean the same thing on the server as it does on screen, otherwise a
  * reload would quietly switch the persona back on.
+ *
+ * Both branches return the refreshed list, and that list is what the picker
+ * swaps its state with — so it has to apply the same "failed clones are not
+ * voices" rule as `GET /api/voice`. Without the filter a select click put the
+ * rejected rows back on screen as red cards, even though the mounted list had
+ * never shown them.
  */
 export async function POST(request: NextRequest) {
   const auth = await requireAuth();
@@ -33,7 +39,7 @@ export async function POST(request: NextRequest) {
     const cleared = await db
       .select()
       .from(clonedVoices)
-      .where(eq(clonedVoices.userId, userId))
+      .where(and(eq(clonedVoices.userId, userId), ne(clonedVoices.status, "failed")))
       .orderBy(desc(clonedVoices.createdAt));
 
     return NextResponse.json({ voices: cleared });
@@ -66,7 +72,7 @@ export async function POST(request: NextRequest) {
   const voices = await db
     .select()
     .from(clonedVoices)
-    .where(eq(clonedVoices.userId, userId))
+    .where(and(eq(clonedVoices.userId, userId), ne(clonedVoices.status, "failed")))
     .orderBy(desc(clonedVoices.createdAt));
 
   return NextResponse.json({ voices });
