@@ -28,6 +28,7 @@ import { extractAudioDuration } from "@/lib/audio-duration";
 import { computeAudioDna } from "@/lib/audio-dna";
 import { detectAndSaveLanguageIfMissing } from "@/lib/language-detect";
 import { isTclAutoGenerateEnabled } from "@/lib/tcl/auto-generate";
+import { apimartAudioRequest } from "@/lib/apimart-audio-proxy";
 
 export type TrackRow = typeof tracks.$inferSelect;
 
@@ -123,7 +124,11 @@ export async function syncApimartTrack(
   if (options.audioBuffer) {
     audioBuffer = options.audioBuffer;
   } else {
-    const audioRes = await axios.get(result.audioUrl, {
+    // The CDN URL is fetched through the tailnet proxy when one is configured:
+    // the production host cannot reach APIMart's file host directly.
+    const audioTarget = apimartAudioRequest(result.audioUrl);
+    const audioRes = await axios.get(audioTarget.url, {
+      headers: audioTarget.headers,
       responseType: "arraybuffer",
       timeout: 60000,
     }).catch((error: any) => {

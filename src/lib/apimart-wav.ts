@@ -8,6 +8,7 @@ import { convertWavToFlac } from "@/lib/wav-to-flac";
 import { detectFormatFromUrl, detectFormatFromContentType, contentTypeForFormat } from "@/lib/audio-format";
 import { uploadToS3 } from "@/lib/s3";
 import { logApi } from "@/lib/logger";
+import { apimartAudioRequest } from "@/lib/apimart-audio-proxy";
 
 // Same cooldown/retry-cap shape as PoYo's WAV self-healing — APIMart has no
 // webhook callback, so this is an active poll instead of a passive one.
@@ -166,7 +167,14 @@ export async function retryStaleApimartWavConversions(
         continue;
       }
 
-      const audioRes = await axios.get(audioUrl, { responseType: "arraybuffer", timeout: 60000 });
+      // Same proxy rule as the normal sync: the production host cannot reach
+      // APIMart's file host directly, so the download may go through the tailnet.
+      const audioTarget = apimartAudioRequest(audioUrl);
+      const audioRes = await axios.get(audioTarget.url, {
+        headers: audioTarget.headers,
+        responseType: "arraybuffer",
+        timeout: 60000,
+      });
       const audioBuffer = Buffer.from(audioRes.data);
       const headerType = String(audioRes.headers?.["content-type"] || "");
       let formatHd = detectFormatFromUrl(audioUrl) === "wav"
