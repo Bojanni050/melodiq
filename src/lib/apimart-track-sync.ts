@@ -55,6 +55,14 @@ export type ApimartSyncOptions = {
    * doesn't queue 80 paid lyric alignments in one go.
    */
   autoTcl?: boolean;
+  /**
+   * The take's audio, already downloaded elsewhere. Only for one-off imports
+   * (scripts/import-apimart-audio.ts) where this machine cannot reach the
+   * provider's CDN but another one can: everything after the download —
+   * format detection, duration, DNA, S3, the row update — stays identical, so
+   * an imported take is indistinguishable from a polled one.
+   */
+  audioBuffer?: Buffer;
 };
 
 /**
@@ -111,23 +119,28 @@ export async function syncApimartTrack(
     return { state: "pending" };
   }
 
-  const audioRes = await axios.get(result.audioUrl, {
-    responseType: "arraybuffer",
-    timeout: 60000,
-  }).catch((error: any) => {
-    // A task can be long past the provider's download window: the status still
-    // resolves, the audio URL 403s. That is "nothing to recover", not a crash —
-    // one expired URL must not abort a batch of imports.
-    console.error(
-      `[${logTag}] APIMart audio download failed for track ${track.id} (task ${parentJobId}):`,
-      error?.response?.status ?? error?.message ?? error
-    );
-    return null;
-  });
-  if (!audioRes) {
-    return { state: "expired", reason: "audio URL no longer serves the file" };
+  let audioBuffer: Buffer;
+  if (options.audioBuffer) {
+    audioBuffer = options.audioBuffer;
+  } else {
+    const audioRes = await axios.get(result.audioUrl, {
+      responseType: "arraybuffer",
+      timeout: 60000,
+    }).catch((error: any) => {
+      // A task can be long past the provider's download window: the status still
+      // resolves, the audio URL 403s. That is "nothing to recover", not a crash —
+      // one expired URL must not abort a batch of imports.
+      console.error(
+        `[${logTag}] APIMart audio download failed for track ${track.id} (task ${parentJobId}):`,
+        error?.response?.status ?? error?.message ?? error
+      );
+      return null;
+    });
+    if (!audioRes) {
+      return { state: "expired", reason: "audio URL no longer serves the file" };
+    }
+    audioBuffer = Buffer.from(audioRes.data);
   }
-  const audioBuffer = Buffer.from(audioRes.data);
   // Trust the bytes, not APIMart's metadata: it answers with `audio/mpeg` and an
   // `.mp3` URL while handing back a 40 MB WAV export. Storing that under
   // `audio.mp3` made the library's MP3 button download lossless audio that the
