@@ -9,6 +9,7 @@ import { syncPoYoTaskResult } from "@/lib/poyo-sync";
 import { getOriginalPoYoTaskId } from "@/lib/request-wav-conversion";
 import { retryStaleApimartAlignedLyrics } from "@/lib/apimart-lyrics";
 import { retryStaleApimartWavConversions } from "@/lib/apimart-wav";
+import { runExclusive, withBudget } from "@/lib/request-budget";
 import { uploadToS3 } from "@/lib/s3";
 import { type AudioFormat, contentTypeForFormat, detectFormatFromUrl, detectFormatFromContentType } from "@/lib/audio-format";
 import { convertWavToFlac, saveWavLocally } from "@/lib/wav-to-flac";
@@ -53,6 +54,16 @@ const MAX_TRACKS_PER_COVER_REGEN = 50;
 const MAX_UPLOAD_REQUEST_BYTES = 200 * 1024 * 1024;
 const MAX_UPLOAD_REQUEST_MB = Math.round(MAX_UPLOAD_REQUEST_BYTES / (1024 * 1024));
 const DEFAULT_WORKSPACE_SENTINEL = "workspace-default";
+
+/**
+ * How long GET /api/tracks may wait for the inline provider poll. The browser
+ * polls this endpoint every 5-30 s and the proxy in front of the app gives up
+ * at 60 s, so one stalled audio download used to turn the whole library into
+ * repeated 504s and an empty page (2026-12-10, four APIMart tasks). Anything
+ * slower than this keeps running in the background; the next poll reads what
+ * it wrote. See src/lib/request-budget.ts.
+ */
+const ACTIVE_POLL_BUDGET_MS = 8000;
 
 export async function GET(request: NextRequest) {
   const auth = await requireAuth();
@@ -184,227 +195,230 @@ export async function GET(request: NextRequest) {
       );
 
     if (activeTracks.length > 0) {
-      await Promise.allSettled(
-        activeTracks.map(async (track) => {
-          // 1. PoYo (Suno) active polling fallback
-          if (track.provider === "poyo" && track.jobId) {
-            try {
-              const sourceJobId = getOriginalPoYoTaskId(track.jobId);
-              const status = await getPoYoStatus(sourceJobId);
-              const statusValue = getPoYoStatusValue(status);
+      const pollWork = Promise.allSettled(
+        activeTracks.map((track) =>
+          runExclusive(`active-poll:${track.id}`, async () => {
+            // 1. PoYo (Suno) active polling fallback
+            if (track.provider === "poyo" && track.jobId) {
+              try {
+                const sourceJobId = getOriginalPoYoTaskId(track.jobId);
+                const status = await getPoYoStatus(sourceJobId);
+                const statusValue = getPoYoStatusValue(status);
 
-              if (statusValue === "completed" || statusValue === "finished") {
-                // WAV/HD conversion is no longer requested automatically here — the
-                // user triggers it on-demand via the "Convert to WAV" track menu action.
-                await syncPoYoTaskResult(sourceJobId, status);
-              } else if (statusValue === "failed" || statusValue === "error") {
-                const errorMessage = extractPoYoErrorMessage(status) || "Generation failed";
-                console.error(`[tracks-api] PoYo generation failed for task ${sourceJobId} (track ${track.id}): ${errorMessage}`);
-                await db
-                  .update(tracks)
-                  .set({ status: "failed", error: errorMessage })
-                  .where(eq(tracks.id, track.id));
+                if (statusValue === "completed" || statusValue === "finished") {
+                  // WAV/HD conversion is no longer requested automatically here — the
+                  // user triggers it on-demand via the "Convert to WAV" track menu action.
+                  await syncPoYoTaskResult(sourceJobId, status);
+                } else if (statusValue === "failed" || statusValue === "error") {
+                  const errorMessage = extractPoYoErrorMessage(status) || "Generation failed";
+                  console.error(`[tracks-api] PoYo generation failed for task ${sourceJobId} (track ${track.id}): ${errorMessage}`);
+                  await db
+                    .update(tracks)
+                    .set({ status: "failed", error: errorMessage })
+                    .where(eq(tracks.id, track.id));
+                }
+              } catch (e: any) {
+                console.error(`[tracks-api] Failed active polling for PoYo track ${track.id}:`, e?.message ?? e);
               }
-            } catch (e: any) {
-              console.error(`[tracks-api] Failed active polling for PoYo track ${track.id}:`, e?.message ?? e);
             }
-          }
 
-          // 2. Tempolor active polling fallback
-          else if (track.provider === "tempolor" && track.jobId) {
-            try {
-              const status = await getTempolorStatus(track.jobId);
+            // 2. Tempolor active polling fallback
+            else if (track.provider === "tempolor" && track.jobId) {
+              try {
+                const status = await getTempolorStatus(track.jobId);
 
-              if (status.status === "completed") {
-                const [mp3Res, hdRes] = await Promise.all([
-                  axios.get(status.audio_url, { responseType: "arraybuffer" }),
-                  status.audio_url_hd
-                    ? axios.get(status.audio_url_hd, { responseType: "arraybuffer" })
-                    : null,
-                ]);
+                if (status.status === "completed") {
+                  const [mp3Res, hdRes] = await Promise.all([
+                    axios.get(status.audio_url, { responseType: "arraybuffer" }),
+                    status.audio_url_hd
+                      ? axios.get(status.audio_url_hd, { responseType: "arraybuffer" })
+                      : null,
+                  ]);
 
-                const primaryHeaderType = String(mp3Res.headers?.["content-type"] || "");
-                const format = /\.wav(\?|$)/i.test(status.audio_url)
-                  ? detectFormatFromUrl(status.audio_url)
-                  : detectFormatFromContentType(primaryHeaderType || "audio/mpeg");
-                const formatHd = status.audio_url_hd
-                  ? detectFormatFromUrl(status.audio_url_hd)
-                  : null;
+                  const primaryHeaderType = String(mp3Res.headers?.["content-type"] || "");
+                  const format = /\.wav(\?|$)/i.test(status.audio_url)
+                    ? detectFormatFromUrl(status.audio_url)
+                    : detectFormatFromContentType(primaryHeaderType || "audio/mpeg");
+                  const formatHd = status.audio_url_hd
+                    ? detectFormatFromUrl(status.audio_url_hd)
+                    : null;
 
-                const s3Key = `tracks/${track.id}/audio.${format}`;
-                const s3KeyHd = status.audio_url_hd && formatHd
-                  ? `tracks/${track.id}/audio_hd.${formatHd}`
-                  : null;
-
-                await Promise.all([
-                  uploadToS3(s3Key, Buffer.from(mp3Res.data), contentTypeForFormat(format)),
-                  ...(hdRes && s3KeyHd
-                    ? [uploadToS3(s3KeyHd, Buffer.from(hdRes.data), contentTypeForFormat(formatHd!))]
-                    : []),
-                ]);
-
-                await db
-                  .update(tracks)
-                  .set({
-                    status: "done",
-                    s3Key,
-                    s3KeyHd,
-                    format,
-                    formatHd,
-                    audioUrl: `/api/tracks/${track.id}/download`,
-                    audioUrlHd: s3KeyHd ? `/api/tracks/${track.id}/download?hd=true` : null,
-                  })
-                  .where(eq(tracks.id, track.id));
-              } else if (status.status === "failed") {
-                await db
-                  .update(tracks)
-                  .set({ status: "failed", error: status.error || "Generation failed" })
-                  .where(eq(tracks.id, track.id));
-              }
-            } catch (e: any) {
-              console.error(`[tracks-api] Failed active polling for Tempolor track ${track.id}:`, e?.message ?? e);
-            }
-          }
-
-          // 2b. APIFrame active polling fallback
-          else if (track.provider === "apiframe" && track.jobId) {
-            try {
-              const parentJobId = track.jobId.split(":")[0];
-              const status = await getApiframeStatus(parentJobId);
-              const statusStr = (status.status || "").toLowerCase();
-
-              if (statusStr === "completed" || statusStr === "succeeded" || statusStr === "done" || statusStr === "finished") {
-                const outputs = extractAudioUrls(status);
-                const isSecond = track.jobId.endsWith(":1");
-                const audioUrl = isSecond ? outputs[1] : outputs[0];
-
-                if (audioUrl) {
-                  const mp3Res = await axios.get(audioUrl, { responseType: "arraybuffer", timeout: 60000 });
-                  const mp3Buffer = Buffer.from(mp3Res.data);
-                  const format = "mp3";
                   const s3Key = `tracks/${track.id}/audio.${format}`;
-                  const [duration, audioDna] = await Promise.all([
-                    extractAudioDuration(mp3Buffer),
-                    computeAudioDna({
-                      audioBuffer: mp3Buffer,
-                      prompt: track.prompt,
-                      lyrics: track.lyrics,
-                      instrumental: track.instrumental,
-                    }),
-                  ]);
+                  const s3KeyHd = status.audio_url_hd && formatHd
+                    ? `tracks/${track.id}/audio_hd.${formatHd}`
+                    : null;
 
-                  await uploadToS3(s3Key, mp3Buffer, "audio/mpeg");
+                  await Promise.all([
+                    uploadToS3(s3Key, Buffer.from(mp3Res.data), contentTypeForFormat(format)),
+                    ...(hdRes && s3KeyHd
+                      ? [uploadToS3(s3KeyHd, Buffer.from(hdRes.data), contentTypeForFormat(formatHd!))]
+                      : []),
+                  ]);
 
                   await db
                     .update(tracks)
                     .set({
                       status: "done",
                       s3Key,
+                      s3KeyHd,
                       format,
-                      duration,
-                      audioDna,
+                      formatHd,
                       audioUrl: `/api/tracks/${track.id}/download`,
+                      audioUrlHd: s3KeyHd ? `/api/tracks/${track.id}/download?hd=true` : null,
                     })
                     .where(eq(tracks.id, track.id));
-
-                  if (!track.language) {
-                    detectAndSaveLanguageIfMissing({
-                      id: track.id!,
-                      language: track.language,
-                      lyrics: track.lyrics,
-                      instrumental: track.instrumental,
-                    }).catch((error) => console.error("[tracks-api] language detection failed (apiframe)", error));
-                  }
-                }
-              } else if (statusStr === "failed" || statusStr === "error") {
-                await db
-                  .update(tracks)
-                  .set({ status: "failed", error: status.error || "Generation failed" })
-                  .where(eq(tracks.id, track.id));
-              }
-            } catch (e: any) {
-              console.error(`[tracks-api] Failed active polling for APIFrame track ${track.id}:`, e?.message ?? e);
-            }
-          }
-
-          // 2c. APIMart active polling fallback
-          else if (track.provider === "apimart" && track.jobId) {
-            // Shared with GET /api/tracks/[id] and the manual recovery route so
-            // all three collect a finished task the same way.
-            await syncApimartTrack(track, "tracks-api");
-          }
-
-          // 3. MusicGPT active polling fallback
-          else if (track.provider === "musicgpt" && track.conversionId) {
-            try {
-              const conversion = await getMusicGptConversionById(track.conversionId);
-
-              if (conversion) {
-                const status = (conversion.status ?? "").toUpperCase();
-                const audioUrl =
-                  conversion.audio_url ??
-                  conversion.conversion_path_1 ??
-                  conversion.conversion_path ??
-                  null;
-
-                if (status === "COMPLETED" && audioUrl) {
-                  const audioRes = await axios.get(audioUrl, {
-                    responseType: "arraybuffer",
-                    timeout: 60000,
-                  });
-
-                  const audioBuffer = Buffer.from(audioRes.data);
-                  const s3Key = `tracks/${track.id}/audio.mp3`;
-                  await uploadToS3(s3Key, audioBuffer, "audio/mpeg");
-
-                  const [duration, audioDna] = await Promise.all([
-                    extractAudioDuration(audioBuffer),
-                    computeAudioDna({
-                      audioBuffer,
-                      prompt: track.prompt,
-                      lyrics: track.lyrics,
-                      instrumental: track.instrumental,
-                    }),
-                  ]);
-
+                } else if (status.status === "failed") {
                   await db
                     .update(tracks)
-                    .set({
-                      status: "done",
-                      s3Key,
-                      format: "mp3",
-                      duration,
-                      audioDna,
-                      audioUrl: `/api/tracks/${track.id}/download`,
-                      error: null,
-                    })
-                    .where(eq(tracks.id, track.id));
-
-                  if (!track.s3KeyCover) {
-                    generateAndSaveCoverArt({
-                      id: track.id,
-                      userId: track.userId,
-                      title: track.title,
-                      prompt: track.prompt,
-                      instrumental: track.instrumental,
-                    }).catch((error) => console.error("[tracks-api] Cover art generation failed", error));
-                  }
-                } else if (status === "FAILED" || status.includes("FAIL")) {
-                  await db
-                    .update(tracks)
-                    .set({
-                      status: "failed",
-                      error: conversion.status_msg || "Generation failed",
-                    })
+                    .set({ status: "failed", error: status.error || "Generation failed" })
                     .where(eq(tracks.id, track.id));
                 }
+              } catch (e: any) {
+                console.error(`[tracks-api] Failed active polling for Tempolor track ${track.id}:`, e?.message ?? e);
               }
-            } catch (e: any) {
-              console.error(`[tracks-api] Failed active polling for MusicGPT track ${track.id}:`, e?.message ?? e);
             }
-          }
-        })
+
+            // 2b. APIFrame active polling fallback
+            else if (track.provider === "apiframe" && track.jobId) {
+              try {
+                const parentJobId = track.jobId.split(":")[0];
+                const status = await getApiframeStatus(parentJobId);
+                const statusStr = (status.status || "").toLowerCase();
+
+                if (statusStr === "completed" || statusStr === "succeeded" || statusStr === "done" || statusStr === "finished") {
+                  const outputs = extractAudioUrls(status);
+                  const isSecond = track.jobId.endsWith(":1");
+                  const audioUrl = isSecond ? outputs[1] : outputs[0];
+
+                  if (audioUrl) {
+                    const mp3Res = await axios.get(audioUrl, { responseType: "arraybuffer", timeout: 60000 });
+                    const mp3Buffer = Buffer.from(mp3Res.data);
+                    const format = "mp3";
+                    const s3Key = `tracks/${track.id}/audio.${format}`;
+                    const [duration, audioDna] = await Promise.all([
+                      extractAudioDuration(mp3Buffer),
+                      computeAudioDna({
+                        audioBuffer: mp3Buffer,
+                        prompt: track.prompt,
+                        lyrics: track.lyrics,
+                        instrumental: track.instrumental,
+                      }),
+                    ]);
+
+                    await uploadToS3(s3Key, mp3Buffer, "audio/mpeg");
+
+                    await db
+                      .update(tracks)
+                      .set({
+                        status: "done",
+                        s3Key,
+                        format,
+                        duration,
+                        audioDna,
+                        audioUrl: `/api/tracks/${track.id}/download`,
+                      })
+                      .where(eq(tracks.id, track.id));
+
+                    if (!track.language) {
+                      detectAndSaveLanguageIfMissing({
+                        id: track.id!,
+                        language: track.language,
+                        lyrics: track.lyrics,
+                        instrumental: track.instrumental,
+                      }).catch((error) => console.error("[tracks-api] language detection failed (apiframe)", error));
+                    }
+                  }
+                } else if (statusStr === "failed" || statusStr === "error") {
+                  await db
+                    .update(tracks)
+                    .set({ status: "failed", error: status.error || "Generation failed" })
+                    .where(eq(tracks.id, track.id));
+                }
+              } catch (e: any) {
+                console.error(`[tracks-api] Failed active polling for APIFrame track ${track.id}:`, e?.message ?? e);
+              }
+            }
+
+            // 2c. APIMart active polling fallback
+            else if (track.provider === "apimart" && track.jobId) {
+              // Shared with GET /api/tracks/[id] and the manual recovery route so
+              // all three collect a finished task the same way.
+              await syncApimartTrack(track, "tracks-api");
+            }
+
+            // 3. MusicGPT active polling fallback
+            else if (track.provider === "musicgpt" && track.conversionId) {
+              try {
+                const conversion = await getMusicGptConversionById(track.conversionId);
+
+                if (conversion) {
+                  const status = (conversion.status ?? "").toUpperCase();
+                  const audioUrl =
+                    conversion.audio_url ??
+                    conversion.conversion_path_1 ??
+                    conversion.conversion_path ??
+                    null;
+
+                  if (status === "COMPLETED" && audioUrl) {
+                    const audioRes = await axios.get(audioUrl, {
+                      responseType: "arraybuffer",
+                      timeout: 60000,
+                    });
+
+                    const audioBuffer = Buffer.from(audioRes.data);
+                    const s3Key = `tracks/${track.id}/audio.mp3`;
+                    await uploadToS3(s3Key, audioBuffer, "audio/mpeg");
+
+                    const [duration, audioDna] = await Promise.all([
+                      extractAudioDuration(audioBuffer),
+                      computeAudioDna({
+                        audioBuffer,
+                        prompt: track.prompt,
+                        lyrics: track.lyrics,
+                        instrumental: track.instrumental,
+                      }),
+                    ]);
+
+                    await db
+                      .update(tracks)
+                      .set({
+                        status: "done",
+                        s3Key,
+                        format: "mp3",
+                        duration,
+                        audioDna,
+                        audioUrl: `/api/tracks/${track.id}/download`,
+                        error: null,
+                      })
+                      .where(eq(tracks.id, track.id));
+
+                    if (!track.s3KeyCover) {
+                      generateAndSaveCoverArt({
+                        id: track.id,
+                        userId: track.userId,
+                        title: track.title,
+                        prompt: track.prompt,
+                        instrumental: track.instrumental,
+                      }).catch((error) => console.error("[tracks-api] Cover art generation failed", error));
+                    }
+                  } else if (status === "FAILED" || status.includes("FAIL")) {
+                    await db
+                      .update(tracks)
+                      .set({
+                        status: "failed",
+                        error: conversion.status_msg || "Generation failed",
+                      })
+                      .where(eq(tracks.id, track.id));
+                  }
+                }
+              } catch (e: any) {
+                console.error(`[tracks-api] Failed active polling for MusicGPT track ${track.id}:`, e?.message ?? e);
+              }
+            }
+          })
+        )
       );
+      await withBudget(pollWork, ACTIVE_POLL_BUDGET_MS);
     }
 
     // WAV/HD conversion is still opt-in — a brand-new conversion is only ever
@@ -413,13 +427,15 @@ export async function GET(request: NextRequest) {
     // completed APIMart job gets downloaded and attached to the track
     // automatically on the next Library load, instead of requiring the user
     // to manually click retry again after it finishes.
-    void retryStaleApimartWavConversions(userId, undefined, { onlyPollPending: true }).catch((e: any) =>
+    void runExclusive("apimart-wav-conversions", () =>
+      retryStaleApimartWavConversions(userId, undefined, { onlyPollPending: true })
+    ).catch((e: any) =>
       console.error("[tracks-api] retryStaleApimartWavConversions failed:", e?.message ?? e)
     );
 
     // Resolve APIMart aligned-lyrics receipts that outlived the in-component
     // poller's ~75s window (see apimart-lyrics.ts for why that's needed).
-    void retryStaleApimartAlignedLyrics(userId).catch((e: any) =>
+    void runExclusive(`apimart-aligned-lyrics:${userId}`, () => retryStaleApimartAlignedLyrics(userId)).catch((e: any) =>
       console.error("[tracks-api] retryStaleApimartAlignedLyrics failed:", e?.message ?? e)
     );
 

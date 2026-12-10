@@ -580,8 +580,8 @@ export default memo(function TrackList({
    * is why this lives in the Library and not on that page.
    *
    * Soft delete: every track lands in the recycle bin and can be restored from
-   * the Archive tab. The confirmation says so, because "verwijder alles" reading
-   * as permanent would be wrong.
+   * the Prullenbak tab. The confirmation says so, because "verwijder alles"
+   * reading as permanent would be wrong.
    */
   const [confirmPurgeFailed, setConfirmPurgeFailed] = useState(false);
   const [purgingFailed, setPurgingFailed] = useState(false);
@@ -967,7 +967,7 @@ export default memo(function TrackList({
       )}
       {confirmPurgeFailed && (
         <ConfirmDialog
-          message={`Verwijder ${failedTrackCount} mislukte track${failedTrackCount === 1 ? "" : "s"}? Ze gaan naar de prullenbak, niet permanent weg — je herstelt ze volledig vanuit het Archief-tabblad.`}
+          message={`Verwijder ${failedTrackCount} mislukte track${failedTrackCount === 1 ? "" : "s"}? Ze gaan naar de prullenbak, niet permanent weg — je herstelt ze volledig vanuit het Prullenbak-tabblad.`}
           confirmLabel="Verwijderen"
           onConfirm={executePurgeFailed}
           onCancel={() => setConfirmPurgeFailed(false)}
