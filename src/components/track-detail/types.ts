@@ -7,6 +7,9 @@ export type TrackDetailTrack = {
   prompt: string;
   lyrics: string | null;
   lyricsTimestamps?: string | null;
+  /** Set by the track list instead of the ~22 KB lyricsTimestamps body. */
+  hasLyricsTimestamps?: boolean | null;
+  hasLyricsTimings?: boolean | null;
   language?: string | null;
   translatedLyrics?: string | null;
   translatedLanguage?: string | null;

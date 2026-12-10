@@ -6,7 +6,14 @@ import type { Region as WaveSurferRegion } from "wavesurfer.js/dist/plugins/regi
 import { parseLyrics } from "@/lib/parse-lyrics";
 
 type Props = {
-  track: { id: string; duration: number | null; lyrics: string | null; lyricsTimestamps?: string | null };
+  track: {
+    id: string;
+    duration: number | null;
+    lyrics: string | null;
+    lyricsTimestamps?: string | null;
+    /** The list ships a flag instead of the ~22 KB timings body. */
+    hasLyricsTimestamps?: boolean | null;
+  };
   onSubmitted: () => void;
 };
 type Section = { label: string; start: number; end: number };
@@ -42,13 +49,36 @@ export default function SectionReplaceEditor({ track, onSubmitted }: Props) {
   const wsRef = useRef<WaveSurferType | null>(null);
   const selectionRegionRef = useRef<WaveSurferRegion | null>(null);
 
+  // The list no longer ships the timings body, so section boundaries would fall
+  // back to proportional guesses. Fetch the real timings once when the track has
+  // them; the fallback stays for tracks that genuinely have none.
+  const [timings, setTimings] = useState<string | null>(track.lyricsTimestamps ?? null);
+  useEffect(() => {
+    setTimings(track.lyricsTimestamps ?? null);
+  }, [track.id, track.lyricsTimestamps]);
+  useEffect(() => {
+    if (timings || !track.hasLyricsTimestamps) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/tracks/${track.id}`);
+        if (!res.ok || !active) return;
+        const full = await res.json();
+        if (active && typeof full?.lyricsTimestamps === "string") setTimings(full.lyricsTimestamps);
+      } catch {
+        // non-fatal: proportional boundaries
+      }
+    })();
+    return () => { active = false; };
+  }, [track.id, track.hasLyricsTimestamps, timings]);
+
   const sections = useMemo<Section[]>(() => {
     const headers = (track.lyrics ?? "").split("\n").reduce<{ label: string; line: number }[]>((found, line, index) => {
       const match = line.trim().match(/^\[([^\]]+)\]$/);
       if (match) found.push({ label: match[1], line: index });
       return found;
     }, []);
-    const timedLines = parseLyrics(track.lyrics, track.lyricsTimestamps).filter((line) => line.startTime >= 0);
+    const timedLines = parseLyrics(track.lyrics, timings).filter((line) => line.startTime >= 0);
     if (!headers.length) return [{ label: "Full track", start: 0, end: duration }];
     return headers.map((header, index) => {
       const lineCount = Math.max(1, (track.lyrics ?? "").split("\n").length);
@@ -59,7 +89,7 @@ export default function SectionReplaceEditor({ track, onSubmitted }: Props) {
       const sectionEnd = Math.max(sectionStart + 1, Math.round(proportionalEnd));
       return { label: header.label, start: sectionStart, end: sectionEnd };
     });
-  }, [duration, track.lyrics, track.lyricsTimestamps]);
+  }, [duration, track.lyrics, timings]);
 
   const effectiveDuration = wsDuration || duration;
 

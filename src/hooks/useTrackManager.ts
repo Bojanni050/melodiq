@@ -31,6 +31,10 @@ export interface Track {
   othersPlayCount?: number | null;
   votedAt?: string | null;
   lyricsTimestamps?: string | null;
+  /** Set by the track list instead of the ~22 KB lyricsTimestamps body. */
+  hasLyricsTimestamps?: boolean | null;
+  /** ...and only true when that body is real timing data, not a TCL receipt. */
+  hasLyricsTimings?: boolean | null;
   artistName?: string | null;
   composerName?: string | null;
   writerName?: string | null;
@@ -91,7 +95,9 @@ function tracksHaveSameRenderableState(a: Track[], b: Track[]) {
       (a[i].playCount ?? null) !== (b[i].playCount ?? null) ||
       (a[i].othersPlayCount ?? null) !== (b[i].othersPlayCount ?? null) ||
       (a[i].rating ?? null) !== (b[i].rating ?? null) ||
-      (a[i].lyricsTimestamps ?? null) !== (b[i].lyricsTimestamps ?? null)
+      (a[i].lyricsTimestamps ?? null) !== (b[i].lyricsTimestamps ?? null) ||
+      Boolean(a[i].hasLyricsTimings) !== Boolean(b[i].hasLyricsTimings) ||
+      Boolean(a[i].hasLyricsTimestamps) !== Boolean(b[i].hasLyricsTimestamps)
     ) {
       return false;
     }
@@ -143,6 +149,7 @@ export function useTrackManager() {
       duration: track.duration,
       lyrics: track.lyrics,
       lyricsTimestamps: track.lyricsTimestamps,
+      hasLyricsTimestamps: track.hasLyricsTimestamps,
       createdAt: track.createdAt,
       error: track.error,
       rating: track.rating ?? null,

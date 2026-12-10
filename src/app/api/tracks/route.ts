@@ -133,7 +133,17 @@ export async function GET(request: NextRequest) {
     // since provider-supplied timings (APIMart) populate it without ever
     // producing an editable alignment.
     hasTclDocument: sql<boolean>`coalesce(${trackAlignments.status} = 'done' and ${trackAlignments.tcl} is not null, false)`,
-    lyricsTimestamps: tracks.lyricsTimestamps,
+    // lyricsTimestamps averages ~22 KB per track (~46 MB of the list payload),
+    // but nothing on a list row reads the body: the player and the detail panel
+    // hydrate it from GET /api/tracks/[id] the moment a track is opened or
+    // played. Same trade as hasAdvancedDna above.
+    //
+    // Two flags, because they answer different questions: the first says "there
+    // is a value to fetch" (also true for an in-flight TCL submission receipt),
+    // the second says "that value is real timing data", which is what the
+    // karaoke badge may claim.
+    hasLyricsTimestamps: sql<boolean>`${tracks.lyricsTimestamps} IS NOT NULL`,
+    hasLyricsTimings: sql<boolean>`${tracks.lyricsTimestamps} IS NOT NULL AND ${tracks.lyricsTimestamps} NOT LIKE '{"task_id"%'`,
     artistName: tracks.artistName,
     composerName: tracks.composerName,
     writerName: tracks.writerName,

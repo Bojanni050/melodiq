@@ -679,7 +679,9 @@ const TrackCard = memo(function TrackCard({
       ? track.voiceName?.trim() || t("common.clonedVoice")
       : null;
   const hasTcl =
-    (!!track.lyricsTimestamps && !isLyricsTaskSubmission(track.lyricsTimestamps)) || tclReadyLocally;
+    (!!track.lyricsTimestamps && !isLyricsTaskSubmission(track.lyricsTimestamps)) ||
+    !!track.hasLyricsTimings ||
+    tclReadyLocally;
   // The editor works on the alignment document, not on lyricsTimestamps —
   // provider-supplied timings (APIMart) fill the latter without producing
   // anything editable — so the menu keys off hasTclDocument. A track with
@@ -1697,6 +1699,8 @@ const TrackCard = memo(function TrackCard({
     prevProps.track.artistName === nextProps.track.artistName &&
     prevProps.track.s3KeyHd === nextProps.track.s3KeyHd &&
     prevProps.track.lyricsTimestamps === nextProps.track.lyricsTimestamps &&
+    prevProps.track.hasLyricsTimings === nextProps.track.hasLyricsTimings &&
+    prevProps.track.hasLyricsTimestamps === nextProps.track.hasLyricsTimestamps &&
     prevProps.track.instrumental === nextProps.track.instrumental &&
     prevProps.track.isCollaboration === nextProps.track.isCollaboration &&
     prevProps.track.sunoMaxMode === nextProps.track.sunoMaxMode &&

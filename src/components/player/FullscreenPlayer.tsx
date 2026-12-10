@@ -95,6 +95,26 @@ export default function FullscreenPlayer({
     void loadUser();
   }, [loadUser]);
 
+  // The list ships only a presence flag for the timings blob, so fetch the body
+  // when the player opens. Anything with timings lands here, including tracks
+  // the polling loop below skips (other providers, instrumentals).
+  useEffect(() => {
+    if (!currentTrack || !currentTrack.hasLyricsTimestamps || currentTrack.lyricsTimestamps) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/tracks/${currentTrack.id}`);
+        if (!res.ok || !active) return;
+        const full = await res.json();
+        if (!active || typeof full?.lyricsTimestamps !== "string") return;
+        usePlayerStore.getState().syncTrackSnapshots([full]);
+      } catch {
+        // non-fatal: lyrics stay unsynced
+      }
+    })();
+    return () => { active = false; };
+  }, [currentTrack?.id, currentTrack?.hasLyricsTimestamps, currentTrack?.lyricsTimestamps]);
+
   // central self-healing polling loop inside FullscreenPlayer
   useEffect(() => {
     if (!currentTrack || currentTrack.status !== "done" || (currentTrack.provider !== "poyo" && currentTrack.provider !== "apimart") || currentTrack.instrumental) return;
@@ -154,13 +174,16 @@ export default function FullscreenPlayer({
       }
     };
 
-    timerId = setTimeout(poll, 2000); // start first poll after 2 seconds
+    // The list no longer ships the timings body, so a track that does have them
+    // looks timingless when the player opens. Ask right away; a track without
+    // timings falls back to the old two-second cadence.
+    timerId = setTimeout(poll, currentTrack.hasLyricsTimestamps ? 0 : 2000);
 
     return () => {
       active = false;
       clearTimeout(timerId);
     };
-  }, [currentTrack?.id, currentTrack?.lyricsTimestamps, mutate]);
+  }, [currentTrack?.id, currentTrack?.lyricsTimestamps, currentTrack?.hasLyricsTimestamps, mutate]);
 
   const parsedLyrics = useMemo(() => {
     return parseLyrics(currentTrack?.lyrics ?? null, currentTrack?.lyricsTimestamps);

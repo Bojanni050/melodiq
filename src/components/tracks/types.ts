@@ -40,6 +40,10 @@ export interface TrackItem {
   pollsOpenAt?: string | null;
   pollsCloseAt?: string | null;
   lyricsTimestamps?: string | null;
+  /** Set by the track list instead of the ~22 KB lyricsTimestamps body. */
+  hasLyricsTimestamps?: boolean | null;
+  /** ...and only true when that body is real timing data, not a TCL receipt. */
+  hasLyricsTimings?: boolean | null;
   artistName?: string | null;
   artistId?: string | null;
   composerName?: string | null;

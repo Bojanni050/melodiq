@@ -19,7 +19,19 @@ export function useTrackDetailSync(
   const [localTrack, setLocalTrack] = useState(initialTrack);
 
   useEffect(() => {
-    setLocalTrack(initialTrack);
+    // The list ships only a presence flag for the timings blob, so a fresh list
+    // snapshot carries no timings. Keep what this hook already hydrated for the
+    // same track: throwing it away restarts the TCL polling loop on every list
+    // refresh.
+    setLocalTrack((prev) =>
+      prev.id === initialTrack.id
+        ? {
+            ...initialTrack,
+            lyricsTimestamps: initialTrack.lyricsTimestamps ?? prev.lyricsTimestamps,
+            translatedLyrics: initialTrack.translatedLyrics ?? prev.translatedLyrics,
+          }
+        : initialTrack
+    );
   }, [initialTrack]);
 
   // The track list omits the translatedLyrics body but still sends
@@ -42,6 +54,30 @@ export function useTrackDetailSync(
     })();
     return () => { active = false; };
   }, [localTrack.id, localTrack.translatedLanguage, localTrack.translatedLyrics]);
+
+  // The list ships only a presence flag for the timings blob. Fetch the body
+  // once, whatever the provider: the polling loop below only covers
+  // poyo/apimart tracks with vocals, but a TCL alignment can exist for any
+  // track, and without this it would show as plain uncoded lyrics forever.
+  useEffect(() => {
+    if (!localTrack.hasLyricsTimestamps || localTrack.lyricsTimestamps) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/tracks/${localTrack.id}`);
+        if (!res.ok || !active) return;
+        const full = await res.json();
+        if (!active || typeof full?.lyricsTimestamps !== "string") return;
+        setLocalTrack((prev) =>
+          prev.id === full.id ? { ...prev, lyricsTimestamps: full.lyricsTimestamps } : prev
+        );
+        usePlayerStore.getState().syncTrackSnapshots([full]);
+      } catch {
+        // non-fatal: the panel shows the lyrics without timings
+      }
+    })();
+    return () => { active = false; };
+  }, [localTrack.id, localTrack.hasLyricsTimestamps, localTrack.lyricsTimestamps]);
 
   // central self-healing polling loop
   useEffect(() => {
@@ -105,13 +141,16 @@ export function useTrackDetailSync(
       }
     };
 
-    timerId = setTimeout(poll, 2000); // start first poll after 2 seconds
+    // The list no longer ships the timings body, so a track that does have them
+    // looks timingless on first paint. Ask right away instead of two seconds
+    // later; a track without timings simply falls back to the old cadence.
+    timerId = setTimeout(poll, localTrack.hasLyricsTimestamps ? 0 : 2000);
 
     return () => {
       active = false;
       clearTimeout(timerId);
     };
-  }, [localTrack.id, localTrack.lyricsTimestamps, mutate]);
+  }, [localTrack.id, localTrack.lyricsTimestamps, localTrack.hasLyricsTimestamps, mutate]);
 
   // Poll for cover art when track has none yet
   useEffect(() => {

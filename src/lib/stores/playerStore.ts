@@ -44,6 +44,9 @@ export interface Track {
   othersPlayCount?: number | null;
   votedAt?: string | null;
   lyricsTimestamps?: string | null;
+  /** Set by the track list instead of the ~22 KB lyricsTimestamps body. */
+  hasLyricsTimestamps?: boolean | null;
+  hasLyricsTimings?: boolean | null;
   instrumental?: boolean | null;
   artistName?: string | null;
   composerName?: string | null;

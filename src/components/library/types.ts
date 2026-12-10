@@ -24,6 +24,9 @@ export interface LibraryTrack {
   s3KeyCoverThumb?: string | null;
   rating?: string | null;
   lyricsTimestamps?: string | null;
+  /** Set by the track list instead of the ~22 KB lyricsTimestamps body. */
+  hasLyricsTimestamps?: boolean | null;
+  hasLyricsTimings?: boolean | null;
   artistName?: string | null;
   artistId?: string | null;
   composerName?: string | null;
