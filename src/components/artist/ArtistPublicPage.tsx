@@ -721,6 +721,7 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
           {selectedTrack && (
             <TrackDetail
               mode="sidebar"
+              readOnly
               track={selectedTrack}
               onClose={closeTrackDetails}
               onPlay={handleDetailPlay}

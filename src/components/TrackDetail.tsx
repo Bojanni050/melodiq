@@ -45,10 +45,13 @@ interface TrackDetailProps {
   onDownload: (url: string, hd: boolean) => void;
   mode?: "overlay" | "sidebar";
   allowLyricsEdit?: boolean;
+  /** Public contexts (e.g. the artist page): suppress every edit affordance
+      (lyrics/prompt edit, translate) regardless of the viewer's role. */
+  readOnly?: boolean;
   onTrackUpdated?: (track: TrackDetailTrack) => void;
 }
 
-export default function TrackDetail({ track: initialTrack, onClose, onPlay, onDownload, mode = "overlay", allowLyricsEdit, onTrackUpdated }: TrackDetailProps) {
+export default function TrackDetail({ track: initialTrack, onClose, onPlay, onDownload, mode = "overlay", allowLyricsEdit, readOnly = false, onTrackUpdated }: TrackDetailProps) {
   const router = useRouter();
   const [downloading, setDownloading] = useState(false);
   const { user, loadUser } = useUserStore();
@@ -60,9 +63,10 @@ export default function TrackDetail({ track: initialTrack, onClose, onPlay, onDo
   // actually sent — public published tracks carry lyrics and prompt, see
   // PublicTrackSummary), but the editing and translation affordances are
   // admin-only. Callers can still override allowLyricsEdit explicitly if
-  // they need to.
+  // they need to — except readOnly, which beats both: public pages (artist
+  // page) never show edit affordances, even to an admin previewing them.
   const isAdmin = user?.role === "admin";
-  const resolvedAllowLyricsEdit = allowLyricsEdit ?? isAdmin;
+  const resolvedAllowLyricsEdit = readOnly ? false : (allowLyricsEdit ?? isAdmin);
 
   // central track state that self-heals via polling (TCL sync, cover art)
   const { track, setLocalTrack, mutate } = useTrackDetailSync(initialTrack, onTrackUpdated);
@@ -116,7 +120,7 @@ export default function TrackDetail({ track: initialTrack, onClose, onPlay, onDo
   const artistLabel = (track.artistName || "").trim() || (user?.artistAlias || "").trim() || (user?.name || "").trim() || "";
   const composerLabel = (track.composerName || "").trim() || (user?.composerAlias || "").trim() || "";
   const writerLabel = (track.writerName || "").trim() || (user?.writerAlias || "").trim() || "";
-  const canEditPrompt = isUploadedTrack && isAdmin;
+  const canEditPrompt = !readOnly && isUploadedTrack && isAdmin;
   const currentWorkspace = workspaces.find((w) => !w.isDefault && w.trackIds.includes(track.id)) ?? null;
 
   const displayDuration = track.duration
@@ -493,7 +497,7 @@ export default function TrackDetail({ track: initialTrack, onClose, onPlay, onDo
                     {translation.showingTranslation ? "Original" : track.translatedLanguage ?? "Translated"}
                   </button>
                 )}
-                {isAdmin && track.lyrics && !lyricsEdit.lyricsEditing && (
+                {!readOnly && isAdmin && track.lyrics && !lyricsEdit.lyricsEditing && (
                   <div className="relative">
                     <button
                       type="button"
@@ -587,7 +591,7 @@ export default function TrackDetail({ track: initialTrack, onClose, onPlay, onDo
         {/* Prompt — shown to every role when there's actual content; public
             published tracks now carry their prompt (see PublicTrackSummary),
             so listeners see it read-only while admins can still edit it. */}
-        {(track.prompt || isAdmin) && (
+        {(track.prompt || (isAdmin && !readOnly)) && (
         <div className="shrink-0">
           <div className="flex items-center justify-between mb-2">
             <button
