@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { formatDuration } from "@/lib/track-utils";
@@ -8,6 +8,9 @@ import { useLocaleStore, usePlayerStore } from "@/lib/store";
 import { withCdn } from "@/lib/cdn-client";
 import { useJumpToCurrentTrack } from "@/hooks/useJumpToCurrentTrack";
 import JumpToCurrentTrackButton from "@/components/tracks/JumpToCurrentTrackButton";
+import TrackDetail, { type TrackDetailTrack } from "@/components/TrackDetail";
+import ResizablePanel from "@/components/studio/ResizablePanel";
+import { useTrackDetailsPanel } from "@/hooks/useTrackDetailsPanel";
 
 export interface PublicArtistTrack {
   id: string;
@@ -53,6 +56,57 @@ function formatPlays(n: number): string {
   return String(n);
 }
 
+/** Shape of GET /api/discover/[trackId] — the public single-track endpoint
+ *  the details panel hydrates from (the artist list payloads deliberately
+ *  omit lyrics/prompt; see the /api/artist and /api/discover/artist routes). */
+interface DiscoverTrackDetailResponse {
+  track?: {
+    id: string;
+    title: string | null;
+    artistName?: string | null;
+    writerName?: string | null;
+    composerName?: string | null;
+    coverUrl?: string | null;
+    hasCoverProxy?: boolean;
+    duration?: number | null;
+    instrumental?: boolean | null;
+    publishDate?: string | null;
+    lyrics?: string | null;
+    lyricsTimestamps?: string | null;
+    prompt?: string | null;
+    language?: string | null;
+  } | null;
+}
+
+/**
+ * Thin artist-list track -> the shape the shared TrackDetail sidebar expects.
+ * Same mapping the discover/track page uses for its public tracks; lyrics and
+ * prompt stay empty until fetchTrackDetail hydrates them on first click.
+ */
+function mapArtistTrackToDetail(track: PublicArtistTrack, artistName: string | null): TrackDetailTrack {
+  return {
+    id: track.id,
+    title: track.title,
+    provider: "discover",
+    providerModel: "discover",
+    prompt: "",
+    lyrics: null,
+    status: "done",
+    audioUrl: null,
+    audioUrlHd: null,
+    format: null,
+    formatHd: null,
+    duration: track.duration,
+    createdAt: new Date().toISOString(),
+    error: null,
+    s3KeyHd: null,
+    coverUrl: track.coverUrl ?? withCdn(`/api/discover/${track.id}/cover`),
+    s3KeyCover: null,
+    artistName,
+    instrumental: false,
+  };
+}
+
 /**
  * The public artist page, shared by /discover/artist/[userId] (one page per
  * account, every published track) and /artist/[slug] (one page per artist alias,
@@ -88,6 +142,68 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
   const trackIds = useMemo(() => tracks.map((t) => t.id), [tracks]);
   const { showJumpToCurrentTrack, jumpToCurrentTrack } = useJumpToCurrentTrack(trackIds);
 
+  // Right-hand Track Details sidebar, same wiring as every other page
+  // (ResizablePanel + useTrackDetailsPanel). The artist list payloads omit
+  // lyrics/prompt, so a clicked track hydrates lazily from the public
+  // single-track endpoint; the overrides live in the very list fed to the
+  // hook so its now-playing sync resolves to the enriched version instead
+  // of reverting to the thin mapping above.
+  const rightPanelWidth = usePlayerStore((s) => s.rightPanelWidth);
+  const setRightPanelWidth = usePlayerStore((s) => s.setRightPanelWidth);
+  const [detailOverrides, setDetailOverrides] = useState<Record<string, Partial<TrackDetailTrack>>>({});
+  const fetchedDetailIds = useRef<Set<string>>(new Set());
+
+  const detailTracks = useMemo<TrackDetailTrack[]>(
+    () =>
+      tracks.map((t) => ({
+        ...mapArtistTrackToDetail(t, artist?.name ?? null),
+        ...detailOverrides[t.id],
+      })),
+    [tracks, detailOverrides, artist?.name]
+  );
+
+  const { selectedTrack, showTrackDetailsPanel, openTrackDetails, closeTrackDetails } =
+    useTrackDetailsPanel<TrackDetailTrack>(detailTracks);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty("--right-panel-width", `${rightPanelWidth}px`);
+  }, [rightPanelWidth]);
+
+  async function fetchTrackDetail(track: PublicArtistTrack) {
+    if (fetchedDetailIds.current.has(track.id)) return;
+    fetchedDetailIds.current.add(track.id);
+    try {
+      const res = await fetch(`/api/discover/${track.id}`);
+      if (!res.ok) throw new Error(`detail fetch failed: ${res.status}`);
+      const data = (await res.json()) as DiscoverTrackDetailResponse;
+      const detail = data.track;
+      if (!detail) throw new Error("detail fetch returned no track");
+      setDetailOverrides((prev) => ({
+        ...prev,
+        [track.id]: {
+          title: detail.title,
+          prompt: detail.prompt ?? "",
+          lyrics: detail.lyrics ?? null,
+          lyricsTimestamps: detail.lyricsTimestamps ?? null,
+          language: detail.language ?? null,
+          duration: detail.duration ?? track.duration,
+          createdAt: detail.publishDate ?? new Date().toISOString(),
+          coverUrl:
+            detail.coverUrl ||
+            (detail.hasCoverProxy ? withCdn(`/api/discover/${track.id}/cover`) : track.coverUrl),
+          artistName: detail.artistName ?? artist?.name ?? null,
+          composerName: detail.composerName ?? null,
+          writerName: detail.writerName ?? null,
+          instrumental: detail.instrumental ?? false,
+        },
+      }));
+    } catch {
+      // Keep the thin mapping — the panel still shows title/cover/duration,
+      // and the next click may retry the hydration.
+      fetchedDetailIds.current.delete(track.id);
+    }
+  }
+
   // Prefer the visitor's language, fall back to the other one.
   const localizedBio = locale === "nl"
     ? (artist?.bioNl?.trim() || artist?.bio || "")
@@ -103,6 +219,10 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
     .filter(Boolean);
 
   function handleTrackClick(track: PublicArtistTrack) {
+    const detail =
+      detailTracks.find((t) => t.id === track.id) ?? mapArtistTrackToDetail(track, artist?.name ?? null);
+    openTrackDetails(detail);
+    void fetchTrackDetail(track);
     if (currentTrack?.id === track.id) {
       setGlobalIsPlaying(!globalIsPlaying);
       return;
@@ -130,6 +250,83 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
       instrumental: false,
       publicSource: true,
     });
+  }
+
+  // Play pressed inside the details panel: same play-context wiring as the
+  // discover/release page, so the sidebar queue tab and auto-advance follow
+  // this artist's track order.
+  function handleDetailPlay(url: string) {
+    if (!selectedTrack) return;
+
+    const player = usePlayerStore.getState();
+    const playContext = detailTracks.map((track) => ({
+      id: track.id,
+      title: track.title ?? "",
+      provider: track.provider,
+      providerModel: track.providerModel,
+      prompt: track.prompt,
+      status: track.status,
+      audioUrl: track.audioUrl,
+      audioUrlHd: track.audioUrlHd,
+      format: track.format,
+      formatHd: track.formatHd,
+      s3Key: null,
+      s3KeyHd: track.s3KeyHd,
+      duration: track.duration,
+      lyrics: track.lyrics,
+      lyricsTimestamps: track.lyricsTimestamps,
+      createdAt: track.createdAt,
+      error: track.error,
+      coverUrl: track.coverUrl ?? null,
+      s3KeyCover: track.s3KeyCover ?? null,
+      rating: track.rating ?? null,
+      artistName: track.artistName ?? null,
+      publicSource: true,
+    }));
+
+    player.setPlayContext(playContext);
+
+    if (player.autoPlayNext) {
+      const index = playContext.findIndex((track) => track.id === selectedTrack.id);
+      if (index >= 0) {
+        player.setQueue(playContext.slice(index + 1));
+      }
+    }
+
+    player.playTrackFromGesture({
+      id: selectedTrack.id,
+      title: selectedTrack.title ?? "",
+      provider: selectedTrack.provider,
+      providerModel: selectedTrack.providerModel,
+      prompt: selectedTrack.prompt,
+      status: selectedTrack.status,
+      audioUrl: url || null,
+      audioUrlHd: selectedTrack.audioUrlHd,
+      format: selectedTrack.format,
+      formatHd: selectedTrack.formatHd,
+      s3Key: null,
+      s3KeyHd: selectedTrack.s3KeyHd,
+      duration: selectedTrack.duration,
+      lyrics: selectedTrack.lyrics,
+      lyricsTimestamps: selectedTrack.lyricsTimestamps,
+      createdAt: selectedTrack.createdAt,
+      error: selectedTrack.error,
+      coverUrl: selectedTrack.coverUrl ?? null,
+      s3KeyCover: selectedTrack.s3KeyCover ?? null,
+      rating: selectedTrack.rating ?? null,
+      artistName: selectedTrack.artistName ?? null,
+      publicSource: true,
+    });
+  }
+
+  function handleDownloadTrack(url: string, hd: boolean) {
+    const a = document.createElement("a");
+    a.href = url;
+    const fmt = hd
+      ? selectedTrack?.formatHd ?? selectedTrack?.format ?? "mp3"
+      : selectedTrack?.format ?? "mp3";
+    a.download = `${selectedTrack?.title || "track"}${hd ? "_hd" : ""}.${fmt}`;
+    a.click();
   }
 
   const gallery = artist?.gallery ?? [];
@@ -169,9 +366,10 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
   const memberOf = artist.stats.sinceYear ? `Solo Artist · Est. ${artist.stats.sinceYear}` : "Solo Artist";
 
   return (
-    <div className="bg-canvas font-body text-ink antialiased">
+    <div className="bg-canvas font-body text-ink antialiased flex h-[calc(100vh-var(--player-height)-var(--non-admin-header-height,0px))] overflow-hidden">
+      <main className="min-w-0 flex-1 overflow-y-auto">
       {/* Hero */}
-      <section className="relative flex min-h-screen flex-col">
+      <section className="relative flex min-h-full flex-col">
         {hero && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -512,6 +710,25 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
           © {new Date().getFullYear()} · All Rights Reserved
         </span>
       </footer>
+      </main>
+
+      <ResizablePanel
+        show={showTrackDetailsPanel && Boolean(selectedTrack) && trackIds.includes(selectedTrack?.id ?? "")}
+        width={rightPanelWidth}
+        setWidth={setRightPanelWidth}
+      >
+        <div className="h-full overflow-y-auto pb-4">
+          {selectedTrack && (
+            <TrackDetail
+              mode="sidebar"
+              track={selectedTrack}
+              onClose={closeTrackDetails}
+              onPlay={handleDetailPlay}
+              onDownload={handleDownloadTrack}
+            />
+          )}
+        </div>
+      </ResizablePanel>
     </div>
   );
 }
