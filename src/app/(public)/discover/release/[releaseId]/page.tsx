@@ -340,6 +340,7 @@ export default function PublicReleasePage() {
             {selectedTrack ? (
               <TrackDetail
                 mode="sidebar"
+                readOnly
                 track={selectedTrack}
                 onClose={closeTrackDetails}
                 onPlay={handlePlayTrack}

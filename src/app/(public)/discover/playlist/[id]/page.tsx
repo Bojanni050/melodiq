@@ -405,6 +405,7 @@ export default function PublicPlaylistPage() {
             {selectedTrack ? (
               <TrackDetail
                 mode="sidebar"
+                readOnly
                 track={selectedTrack}
                 onClose={closeTrackDetails}
                 onPlay={handlePlayTrack}

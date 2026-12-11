@@ -433,14 +433,15 @@ export default function TrackDnaPage() {
         </main>
 
         {/* Track Details — the same shared sidebar every other page uses
-            (Library, Discover, Releases, ...): listener/anonymous viewers
-            get the read-only view, other roles get Prompt/Edit affordances,
-            all handled inside TrackDetail itself. */}
+            (Library, Discover, Releases, ...). Public page, so readOnly:
+            no Prompt/Edit affordances for any role (incl. admin preview);
+            editing stays available on the internal pages. */}
         <ResizablePanel show={showTrackDetailsPanel && Boolean(selectedTrack)} width={rightPanelWidth} setWidth={setRightPanelWidth}>
           <div className="h-full overflow-y-auto">
             {selectedTrack && (
               <TrackDetail
                 mode="sidebar"
+                readOnly
                 track={selectedTrack}
                 onClose={closeTrackDetails}
                 onPlay={handleDetailPlay}
