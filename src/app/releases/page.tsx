@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import TrackCard from "@/components/tracks/TrackCard";
+import ReleasePickerDialog from "@/components/tracks/ReleasePickerDialog";
 import TrackDetail from "@/components/TrackDetail";
 import TrackEditPanel from "@/components/tracks/TrackEditPanel";
 import ResizablePanel from "@/components/studio/ResizablePanel";
 import ArtistLink from "@/components/artist/ArtistLink";
-import { useSidebarStore, useReleaseStore, useUserStore, usePlayerStore, usePlaylistStore } from "@/lib/store";
+import { useSidebarStore, useReleaseStore, useUserStore, usePlayerStore, usePlaylistStore, useSelectionStore, type SelectionMode } from "@/lib/store";
 import { formatTotalDuration } from "@/lib/track-utils";
 import { stripVariantSuffix } from "@/lib/track-title";
 import { useTrackDetailsPanel } from "@/hooks/useTrackDetailsPanel";
@@ -39,7 +40,7 @@ export default function ReleasesPage() {
   const sidebarCollapsed = useSidebarStore((s) => s.collapsed);
   const isQHD = useSidebarStore((s) => s.isQHD);
   const isDesktop = useSidebarStore((s) => s.isDesktop);
-  const { releases, loadReleases, deleteRelease, updateReleaseDetails, renameRelease, toggleReleasePublic, toggleReleaseSpotlight } = useReleaseStore();
+  const { releases, loadReleases, deleteRelease, updateReleaseDetails, renameRelease, toggleReleasePublic, toggleReleaseSpotlight, addTracksToRelease } = useReleaseStore();
   const user = useUserStore((s) => s.user);
 
   const [loading, setLoading] = useState(true);
@@ -62,6 +63,9 @@ export default function ReleasesPage() {
   const [editingTrack, setEditingTrack] = useState<TrackItem | null>(null);
   const [gridMenuReleaseId, setGridMenuReleaseId] = useState<string | null>(null);
   const [reuseConfirmTrack, setReuseConfirmTrack] = useState<{ track: TrackItem; scope: ReuseScope } | null>(null);
+  const [bulkReleasePickerOpen, setBulkReleasePickerOpen] = useState(false);
+  const selectedIds = useSelectionStore((s) => s.selectedIds);
+  const clearSelection = useSelectionStore((s) => s.clearSelection);
 
   const createRelease = useReleaseStore((state) => state.createRelease);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -76,6 +80,9 @@ export default function ReleasesPage() {
   useEffect(() => {
     void loadReleases().finally(() => setLoading(false));
   }, [loadReleases]);
+
+  // Selection is page-local; do not carry it into the next screen.
+  useEffect(() => () => clearSelection(), [clearSelection]);
 
   useEffect(() => {
     void loadPlaylists();
@@ -131,6 +138,17 @@ export default function ReleasesPage() {
   );
 
   const allTrackIds = useMemo(() => allTracks.map((t) => t.id), [allTracks]);
+  // Selection may hold ids from another page; only count tracks we render here.
+  const selectedReleaseTracks = useMemo(
+    () => allTracks.filter((t) => selectedIds.has(t.id)),
+    [allTracks, selectedIds]
+  );
+  const handleToggleSelection = useCallback(
+    (trackId: string, mode: SelectionMode) => {
+      useSelectionStore.getState().toggleSelection(trackId, allTrackIds, { mode });
+    },
+    [allTrackIds]
+  );
   // Only list mode draws rows; in grid mode there is nothing to scroll to.
   const { showJumpToCurrentTrack, jumpToCurrentTrack } = useJumpToCurrentTrack(
     allTrackIds,
@@ -757,6 +775,7 @@ export default function ReleasesPage() {
                                   })
                                 }
                                 onReusePrompt={handleReusePrompt}
+                                onToggleSelection={handleToggleSelection}
                                 onAddToPlaylist={(trackId, targetPlaylistId, options) =>
                                   addTrackToPlaylist(targetPlaylistId, trackId, options)
                                 }
@@ -802,6 +821,30 @@ export default function ReleasesPage() {
               )}
             </section>
           </div>
+
+          {viewMode === "list" && selectedReleaseTracks.length > 0 && (
+            <div className="pointer-events-none fixed bottom-6 left-1/2 z-40 -translate-x-1/2">
+              <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-2 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
+                <span className="px-1 text-sm font-medium text-ink">
+                  {t("releases.selectedCount", { count: selectedReleaseTracks.length })}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  className="h-8 rounded-full bg-white/8 px-3 text-sm font-medium text-ink-muted transition-colors hover:bg-white/14 hover:text-ink"
+                >
+                  {t("releases.clearSelection")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkReleasePickerOpen(true)}
+                  className="h-8 rounded-full bg-accent/80 px-3 text-sm font-medium text-ink transition-colors hover:bg-accent"
+                >
+                  {t("releases.addSelectedToRelease", { count: selectedReleaseTracks.length })}
+                </button>
+              </div>
+            </div>
+          )}
 
           {showJumpToCurrentTrack && (
             <div className="pointer-events-none sticky bottom-6 z-40 flex justify-end">
@@ -1015,6 +1058,20 @@ export default function ReleasesPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {bulkReleasePickerOpen && selectedReleaseTracks.length > 0 && (
+        <ReleasePickerDialog
+          isOpen={bulkReleasePickerOpen}
+          onClose={() => setBulkReleasePickerOpen(false)}
+          track={selectedReleaseTracks[0]}
+          selectedTrackIds={selectedReleaseTracks.map((track) => track.id)}
+          onAddToRelease={(releaseId, _releaseName, _isDuplicate, trackIds) => {
+            addTracksToRelease(releaseId, trackIds ?? selectedReleaseTracks.map((track) => track.id));
+            clearSelection();
+            setBulkReleasePickerOpen(false);
+          }}
+        />
       )}
 
       {reuseConfirmTrack && (

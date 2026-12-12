@@ -319,14 +319,32 @@ export function useTrackCardActions({
     removeTrackFromPlaylist(playlistId, track.id);
   }
 
-  function handleAddToReleaseClick(releaseId: string, _releaseName: string, isDuplicate: boolean) {
+  function handleAddToReleaseClick(
+    releaseId: string,
+    _releaseName: string,
+    isDuplicate: boolean,
+    trackIds?: string[]
+  ) {
     const activeSelection = useSelectionStore.getState().selectedIds;
-    const isMultiSelect = activeSelection.size > 1 && activeSelection.has(track.id);
+    // Explicit ids win (bulk "Add to release" bar); otherwise the card falls
+    // back to the shared selection, or to just this track.
+    const explicitIds = trackIds && trackIds.length > 0 ? trackIds : null;
+    const ids =
+      explicitIds ??
+      (activeSelection.size > 1 && activeSelection.has(track.id)
+        ? Array.from(activeSelection)
+        : null);
 
-    if (isMultiSelect) {
+    if (ids && ids.length > 1) {
       // Single PATCH for the whole batch — per-track add-track calls race on
       // the server's max(position) lookup and collide on the unique index.
-      addTracksToRelease(releaseId, Array.from(activeSelection));
+      addTracksToRelease(releaseId, ids);
+      clearSelection();
+      return;
+    }
+
+    if (ids && ids.length === 1 && ids[0] !== track.id) {
+      addTracksToRelease(releaseId, ids);
       clearSelection();
       return;
     }

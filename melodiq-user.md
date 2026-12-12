@@ -1,6 +1,6 @@
 # MelodIQ — User Guide
 
-**Versie: 202612120157**
+**Versie: 202612121420**
 
 > AI Music Generation Web App
 
@@ -306,6 +306,13 @@ Boven de lijst op de publieke pagina staat nog een **Play all**-knop: die speelt
 - Stel optioneel een **einddatum/tijd** in wanneer het stemmen sluit; laat leeg voor geen einddatum. Met **Sluiten/Heropenen** zet je de poll handmatig open of dicht, met **Verwijderen** haal je hem weg.
 - Op de publieke release-pagina zien bezoekers de poll-card **"Welke versie is jouw favoriet?"** met per versie een Stem-knop, %-balken en het totaal aantal stemmen.
 - **Iedereen mag stemmen, ook zonder account** — 1 stem per persoon via een cookie, **wijzigen mag** (opnieuw klikken verplaatst je stem). Er wordt geen IP-adres of andere herleidbare data opgeslagen, alleen een willekeurige stem-cookie. Na sluiten is alleen de uitslag zichtbaar.
+
+### Meerdere tracks tegelijk aan een release toevoegen
+
+- In de lijstweergave van **Mijn Releases** heeft elke trackrij een **selectievakje** (het bolletje links). Klik het aan om een track te selecteren; **Shift+klik** selecteert een bereik, **Ctrl/Cmd+klik** voegt los toe.
+- Onderaan verschijnt een balk met het aantal geselecteerde tracks, **Wissen** en **Toevoegen aan release (n)**.
+- Die knop opent dezelfde release-picker als bij een enkele track, maar voegt alle geselecteerde tracks in één keer toe — ook over meerdere releases heen geselecteerd.
+- In de picker kun je **zoeken** op releasetitel of artiestennaam. Een vinkje naast een release betekent dat alle geselecteerde tracks er al op staan; staat er bijvoorbeeld **1/3**, dan staat een deel er al en worden alleen de ontbrekende toegevoegd.
 
 ### Artiest van een release wijzigen
 

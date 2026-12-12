@@ -153,6 +153,12 @@ const nl: typeof en = {
     applyArtistBody: 'Artiest gewijzigd naar "{artist}". Ook toepassen op alle {count} {trackWord} van deze release?',
     applyArtistReleaseOnly: "Alleen release",
     applyArtistReleaseAndTracks: "Release + tracks",
+    searchReleases: "Releases zoeken…",
+    noReleaseMatches: "Geen releases gevonden",
+    addingTracksHint: "{count} tracks worden toegevoegd aan de gekozen release.",
+    selectedCount: "{count} geselecteerd",
+    clearSelection: "Wissen",
+    addSelectedToRelease: "Toevoegen aan release ({count})",
   },
   playlists: {
     tagline: "Playlistbeheer",

@@ -150,6 +150,12 @@ const en = {
     applyArtistBody: 'Artist changed to "{artist}". Also apply it to all {count} {trackWord} on this release?',
     applyArtistReleaseOnly: "Release only",
     applyArtistReleaseAndTracks: "Release + tracks",
+    searchReleases: "Search releases…",
+    noReleaseMatches: "No matching releases",
+    addingTracksHint: "{count} tracks will be added to the release you pick.",
+    selectedCount: "{count} selected",
+    clearSelection: "Clear",
+    addSelectedToRelease: "Add to release ({count})",
   },
   playlists: {
     tagline: "Playlist Manager",
