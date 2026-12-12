@@ -1053,7 +1053,7 @@ const TrackCard = memo(function TrackCard({
               <div className="w-1.5 h-1.5 rounded-full bg-accent" />
             </div>
           ) : (
-            <div className="w-4 h-4 rounded-full border-2 border-line/20 group-hover:border-line/40 transition-colors" />
+            <div className="w-4 h-4 rounded-full border-2 border-[#db2777]/20 group-hover:border-[#db2777]/40 transition-colors" />
           )}
         </button>
 

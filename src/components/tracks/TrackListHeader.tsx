@@ -80,7 +80,7 @@ const TrackListHeader = memo(function TrackListHeader({
             </svg>
           </div>
         ) : (
-          <div className="w-4 h-4 rounded-full border-2 border-line/20 hover:border-line/40 transition-colors" />
+          <div className="w-4 h-4 rounded-full border-2 border-[#db2777]/20 hover:border-[#db2777]/40 transition-colors" />
         )}
       </button>
       {enableDragReorder && (
