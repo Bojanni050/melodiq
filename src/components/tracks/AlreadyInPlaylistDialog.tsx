@@ -6,6 +6,8 @@ interface AlreadyInPlaylistDialogProps {
   playlistName: string;
   duplicateTitles: string[];
   addedCount: number;
+  /** Total tracks in the original selection (added + duplicates), when known. */
+  totalCount?: number;
   onAddAnyway: () => void;
 }
 
@@ -15,6 +17,7 @@ export default function AlreadyInPlaylistDialog({
   playlistName,
   duplicateTitles,
   addedCount,
+  totalCount,
   onAddAnyway,
 }: AlreadyInPlaylistDialogProps) {
   if (!isOpen) return null;
@@ -25,7 +28,9 @@ export default function AlreadyInPlaylistDialog({
       <div className="relative bg-surface border border-line  shadow-2xl p-6 w-[440px] max-w-[90vw] flex flex-col gap-4">
         <h3 className="text-base font-semibold text-ink">
           {addedCount > 0
-            ? `${addedCount} track${addedCount !== 1 ? "s" : ""} toegevoegd aan ${playlistName}`
+            ? totalCount && totalCount > addedCount
+              ? `${addedCount} van ${totalCount} tracks toegevoegd aan ${playlistName}`
+              : `${addedCount} track${addedCount !== 1 ? "s" : ""} toegevoegd aan ${playlistName}`
             : `Tracks al in playlist`}
         </h3>
         <div className="flex flex-col gap-1.5">

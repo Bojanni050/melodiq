@@ -249,6 +249,12 @@ export default function TrackOptionsMenu({
           (id) => tracksById?.get(id)?.title || id
         )}
         addedCount={actions.alreadyInPlaylistInfo?.addedCount ?? 0}
+        totalCount={
+          actions.alreadyInPlaylistInfo
+            ? actions.alreadyInPlaylistInfo.duplicateIds.length +
+              actions.alreadyInPlaylistInfo.addedCount
+            : undefined
+        }
         onAddAnyway={handleConfirmAlreadyInPlaylistAdd}
       />
 

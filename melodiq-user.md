@@ -1,6 +1,6 @@
 # MelodIQ — User Guide
 
-**Versie: 202612120153**
+**Versie: 202612120157**
 
 > AI Music Generation Web App
 
@@ -427,7 +427,7 @@ De pagina **Slim Archief** (sidebar) groepeert tracks met vergelijkbare lyrics, 
 - Published tracks, Master Tracks en tracks in een playlist staan gewoon in de groepen, met een ⚠-regel erbij. Zie hierboven wat de waarschuwing inhoudt.
 - Er wordt nooit automatisch iets gedaan; je vinkt zelf aan wat weg mag.
 - **Hide selected** verbergt de aangevinkte tracks (alle bestanden blijven bewaard). **Archive selected** verwijdert de HD/WAV, stems en masters — met een bevestigingsvenster dat opsomt wat er verdwijnt en welke tracks een status hebben.
-- **Smart Ordening:** **Move to workspace (n)** verplaatst de aangevinkte tracks naar een workspace. Dezelfde popup als elders: kies een bestaande workspace of maak onderin een nieuwe aan. Groepen blijven daarna gewoon staan, zodat je daarna alsnog kunt archiveren. Per track zie je in welke workspace hij staat: een groen label voor een gewone workspace, en **"Default Workspace"** als de track in geen enkele workspace is ingedeeld — zo zie je bij élke track waar hij zit. Voeg je een track toe aan een playlist of verplaats je hem naar een workspace (via de selectie-acties onderin én via het ⋯ menu van één track), dan werken de labels in de rij meteen bij; de pagina hoeft niet opnieuw te laden.
+- **Smart Ordening:** **Move to workspace (n)** verplaatst de aangevinkte tracks naar een workspace. Dezelfde popup als elders: kies een bestaande workspace of maak onderin een nieuwe aan. Groepen blijven daarna gewoon staan, zodat je daarna alsnog kunt archiveren. Per track zie je in welke workspace hij staat: een groen label voor een gewone workspace, en **"Default Workspace"** als de track in geen enkele workspace is ingedeeld — zo zie je bij élke track waar hij zit. Voeg je een track toe aan een playlist of verplaats je hem naar een workspace (via de selectie-acties onderin én via het ⋯ menu van één track), dan werken de labels in de rij meteen bij; de pagina hoeft niet opnieuw te laden. In de popups voor **playlist** en **workspace** kun je bovenaan **zoeken op naam**, zodat je ook bij lange lijsten snel de juiste vindt; de knop in de playlist-popup telt altijd het aantal tracks dat wordt toegevoegd (bijv. "Add 2 tracks").
 
 ### Meerdere tracks selecteren
 

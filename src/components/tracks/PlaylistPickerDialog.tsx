@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePlaylistStore } from "@/lib/store";
 import { useSelectionStore } from "@/lib/store";
 import type { TrackItem } from "./types";
@@ -34,8 +34,34 @@ export default function PlaylistPickerDialog({
   // manually added, so they're never offered as a target here.
   const selectablePlaylists = allPlaylists.filter((p) => !p.isSystem);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Fresh search every time the picker opens; focus it so typing filters
+  // the list right away.
+  useEffect(() => {
+    if (isOpen) {
+      setSearchQuery("");
+      searchInputRef.current?.focus();
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visiblePlaylists = normalizedQuery
+    ? selectablePlaylists.filter((p) => p.name.toLowerCase().includes(normalizedQuery))
+    : selectablePlaylists;
+
+  function handleSearchKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      if (searchQuery) {
+        setSearchQuery("");
+      } else {
+        onClose();
+      }
+    }
+  }
 
   const activeSelection =
     selectedTrackIds && selectedTrackIds.length > 0
@@ -118,13 +144,53 @@ export default function PlaylistPickerDialog({
           </button>
         </div>
 
+        {/* Search */}
+        <div className="relative px-5 pb-3">
+          <svg
+            className="pointer-events-none absolute left-8 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden
+          >
+            <circle cx="11" cy="11" r="7" strokeWidth={2} />
+            <path strokeLinecap="round" strokeWidth={2} d="M20 20l-3.5-3.5" />
+          </svg>
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Search playlists…"
+            aria-label="Search playlists"
+            className="h-11 w-full border border-line/70 bg-transparent pl-10 pr-9 text-sm font-medium text-ink placeholder:text-ink-dim focus:outline-none focus:border-line"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-6 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-ink-dim hover:bg-white/10 hover:text-ink"
+              aria-label="Clear playlist search"
+            >
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          )}
+        </div>
+
         {/* Playlist list */}
         <div className="max-h-[380px] overflow-y-auto px-3 pb-2">
           <div className="space-y-1">
             {selectablePlaylists.length === 0 ? (
               <p className="text-sm text-ink-dim italic px-3 py-6 text-center">No playlists yet</p>
+            ) : visiblePlaylists.length === 0 ? (
+              <p className="text-sm text-ink-dim italic px-3 py-6 text-center">
+                No playlists matching “{searchQuery.trim()}”
+              </p>
             ) : (
-              selectablePlaylists.map((playlist) => {
+              visiblePlaylists.map((playlist) => {
                 const fully = alreadyInPlaylist(playlist.id);
                 const partial = !fully && partiallyInPlaylist(playlist.id);
                 const isChecked = selected.has(playlist.id);
@@ -211,7 +277,9 @@ export default function PlaylistPickerDialog({
               disabled={selected.size === 0}
               className="h-12  bg-accent/80 px-5 text-sm font-medium text-ink transition-colors hover:bg-accent disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              Add{selected.size > 0 ? ` (${selected.size})` : ""}
+              {selected.size > 0
+                ? `Add ${isMultiSelect ? activeSelection.size : 1} track${(isMultiSelect ? activeSelection.size : 1) !== 1 ? "s" : ""}`
+                : "Add"}
             </button>
           </div>
         </div>

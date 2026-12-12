@@ -1621,6 +1621,11 @@ export default function SmartArchivePage() {
           (id) => allTracks.find((t) => t.id === id)?.title || "Untitled"
         )}
         addedCount={alreadyInPlaylistInfo?.addedCount ?? 0}
+        totalCount={
+          alreadyInPlaylistInfo
+            ? alreadyInPlaylistInfo.duplicateIds.length + alreadyInPlaylistInfo.addedCount
+            : undefined
+        }
         onAddAnyway={confirmAlreadyInPlaylistAdd}
       />
 

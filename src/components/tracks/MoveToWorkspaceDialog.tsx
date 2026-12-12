@@ -31,7 +31,18 @@ export default function MoveToWorkspaceDialog({
 }: MoveToWorkspaceDialogProps) {
   const [newWorkspaceName, setNewWorkspaceName] = useState("");
   const [workspaceDraftOpen, setWorkspaceDraftOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const workspaceInputRef = useRef<HTMLInputElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Fresh search every time the dialog opens; focus it so typing filters
+  // the workspace list right away.
+  useEffect(() => {
+    if (isOpen) {
+      setSearchQuery("");
+      searchInputRef.current?.focus();
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -78,6 +89,29 @@ export default function MoveToWorkspaceDialog({
     setWorkspaceDraftOpen(false);
   }
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  // Keep the original index: it drives the swatch colour, which should not
+  // shuffle just because the list is filtered.
+  const visibleWorkspaceOptions = orderedWorkspaceOptions
+    .map((option, index) => ({ ...option, index }))
+    .filter(({ workspace }) =>
+      normalizedQuery
+        ? (workspaceDisplayNameById.get(workspace.id) ?? workspace.name)
+            .toLowerCase()
+            .includes(normalizedQuery)
+        : true
+    );
+
+  function handleSearchKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      if (searchQuery) {
+        setSearchQuery("");
+      } else {
+        onClose();
+      }
+    }
+  }
+
   function handleWorkspaceKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -113,9 +147,52 @@ export default function MoveToWorkspaceDialog({
           </button>
         </div>
 
+        {/* Search */}
+        <div className="relative px-5 pb-3">
+          <svg
+            className="pointer-events-none absolute left-8 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden
+          >
+            <circle cx="11" cy="11" r="7" strokeWidth={2} />
+            <path strokeLinecap="round" strokeWidth={2} d="M20 20l-3.5-3.5" />
+          </svg>
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Search workspaces…"
+            aria-label="Search workspaces"
+            className="h-11 w-full border border-line/70 bg-transparent pl-10 pr-9 text-sm font-medium text-ink placeholder:text-ink-dim focus:outline-none focus:border-line"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-6 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-ink-dim hover:bg-white/10 hover:text-ink"
+              aria-label="Clear workspace search"
+            >
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          )}
+        </div>
+
         <div className="max-h-[380px] overflow-y-auto px-3 pb-2">
           <div className="space-y-1">
-            {orderedWorkspaceOptions.map(({ workspace, depth }, index) => (
+            {visibleWorkspaceOptions.length === 0 && (
+              <p className="text-sm text-ink-dim italic px-3 py-6 text-center">
+                {normalizedQuery
+                  ? <>No workspaces matching “{searchQuery.trim()}”</>
+                  : "No workspaces yet"}
+              </p>
+            )}
+            {visibleWorkspaceOptions.map(({ workspace, depth, index }) => (
               <button
                 key={workspace.id}
                 onClick={(e) => {
