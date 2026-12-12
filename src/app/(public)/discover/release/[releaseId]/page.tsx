@@ -91,6 +91,11 @@ export default function PublicReleasePage() {
     return publicReleaseTracksToTrackItems(release);
   }, [release]);
 
+  // Album context: a track played from an album is presented with the album
+  // cover instead of its own single cover. The track record itself is not
+  // changed, so outside the album it keeps its single cover.
+  const albumCoverUrl = release?.type === "album" ? release.coverUrl ?? null : null;
+
   const releaseTracksTotalDuration = useMemo(
     () => formatTotalDuration(releaseTracks.reduce((s, t) => s + (t.duration ?? 0), 0)),
     [releaseTracks],
@@ -125,8 +130,8 @@ export default function PublicReleasePage() {
       lyricsTimestamps: track.lyricsTimestamps,
       createdAt: track.createdAt,
       error: track.error,
-      coverUrl: track.coverUrl ?? null,
-      s3KeyCover: track.s3KeyCover ?? null,
+      coverUrl: albumCoverUrl ?? track.coverUrl ?? null,
+      s3KeyCover: albumCoverUrl ? null : track.s3KeyCover ?? null,
       rating: track.rating ?? null,
       artistName: track.artistName ?? null,
       publicSource: true,
@@ -159,8 +164,8 @@ export default function PublicReleasePage() {
       lyricsTimestamps: selectedTrack.lyricsTimestamps,
       createdAt: selectedTrack.createdAt,
       error: selectedTrack.error,
-      coverUrl: selectedTrack.coverUrl ?? null,
-      s3KeyCover: selectedTrack.s3KeyCover ?? null,
+      coverUrl: albumCoverUrl ?? selectedTrack.coverUrl ?? null,
+      s3KeyCover: albumCoverUrl ? null : selectedTrack.s3KeyCover ?? null,
       rating: selectedTrack.rating ?? null,
       artistName: selectedTrack.artistName ?? null,
       publicSource: true,

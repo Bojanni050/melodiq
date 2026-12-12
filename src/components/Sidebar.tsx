@@ -108,6 +108,7 @@ export default function Sidebar({ credits }: SidebarProps) {
               { href: "/library", label: t("nav.library"), icon: "library" },
               { href: "/playlists", label: t("nav.playlists"), icon: "playlists" },
               { href: "/releases", label: t("nav.myReleases"), icon: "releases" },
+              { href: "/albums", label: t("nav.albums"), icon: "releases" },
               { href: "/archive", label: t("nav.masterTracks"), icon: "archive" },
               { href: "/smart-archive", label: t("nav.smartArchive"), icon: "smart-archive" },
               { href: "/dna", label: t("nav.myDna"), icon: "dna" },

@@ -1,6 +1,6 @@
 # MelodIQ — User Guide
 
-**Versie: 202612121420**
+**Versie: 202612121640**
 
 > AI Music Generation Web App
 
@@ -289,7 +289,7 @@ The Settings page lets you configure each provider independently:
 
 ## Releases
 
-Er zijn twee releases-overzichten: **Mijn Releases** (alles wat je zelf beheert) en **Releases** (alle gepubliceerde releases van alle artiesten, voor luisteraars).
+Er zijn drie releases-overzichten: **Mijn Releases** (alles wat je zelf beheert), **Albums** (alleen releases van het type album, met albumgerichte bediening) en **Releases** (alle gepubliceerde releases van alle artiesten, voor luisteraars).
 
 ### De playknop (staat op beide pagina's hetzelfd)
 
@@ -317,6 +317,35 @@ Boven de lijst op de publieke pagina staat nog een **Play all**-knop: die speelt
 ### Artiest van een release wijzigen
 
 - Verander je de artiest bij het bewerken van een release, dan vraagt de app of die artiest ook op alle tracks van die release moet worden gezet (**Release + tracks**) of alleen op de release zelf (**Alleen release**).
+
+---
+
+## Albums
+
+Onder **Organiseren → Albums** staan alle releases van het type **Album** op één plek. Het is een gefilterde weergave van Mijn Releases: je beheert er dezelfde releases, maar ziet alleen albums.
+
+**Overzicht**
+
+- Elke kaart toont de albumhoes, titel, artiest, het aantal tracks en of het album gepubliceerd is.
+- **Zoeken** filtert op albumtitel of artiestennaam; met de sorteerknop kies je **Recent** of **Titel**.
+- Klik op een kaart (of op **Album openen**) om het album te openen.
+
+**Bewerken**
+
+Op de albumdetailpagina doe je alles wat ook op een release-detailpagina kan:
+
+- **Albumdetails** — titel (klik erop), artiest, writer/composer, credits, releasetype en spotlight.
+- **Trackdetails** — via het potlood/de trackacties open je het trackpaneel: titel, artiest, metadata en de **eigen trackcover** uploaden.
+- **Volgorde** — **Volgorde bewerken** aanzetten en tracks slepen; de volgorde wordt direct opgeslagen. Met de A/B-knoppen markeer je kanten.
+- **Coverbeheer** — klik op de albumhoes of gebruik **Covers beheren** voor uploaden, genereren en het kiezen van de albumhoes.
+- **Publiceren** — het album en de bijbehorende tracks publiceer je met de publicatieknop; depubliceren vraagt om bevestiging.
+
+**Albumhoes op tracks**
+
+- In de albumweergave tonen de trackrijen, het trackdetailpaneel en de speler de **albumhoes** in plaats van de single-cover. Zo wordt een track gepresenteerd als onderdeel van het album.
+- Dat geldt ook voor luisteraars: speel je een track vanaf de publieke album-pagina, dan laat de speler de albumhoes zien.
+- Buiten de albumcontext — bijvoorbeeld in je Bibliotheek of op de single-release van die track — blijft de **eigen single-cover** zichtbaar. De trackgegevens worden dus niet overschreven.
+- Wil je een track toch een andere eigen cover geven, dan kan dat via **Trackdetails → Cover art**; die cover geldt buiten het album. De albumhoes beheer je apart via **Covers beheren**.
 
 ---
 

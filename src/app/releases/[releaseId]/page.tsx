@@ -105,20 +105,36 @@ export default function ReleaseDetailPage() {
     [releaseTracks]
   );
 
+  // Contextual album cover: inside an album release, tracks are presented as
+  // parts of that album, so they show the album cover instead of their own
+  // single cover. The track records themselves stay untouched — outside the
+  // album (library, own single release) the single cover is still used.
+  const albumCoverUrl = selectedRelease?.type === "album" ? selectedRelease.coverUrl ?? null : null;
+
+  const displayReleaseTracks = useMemo(() => {
+    if (!albumCoverUrl) return releaseTracks;
+    return releaseTracks.map((track) => ({
+      ...track,
+      coverUrl: albumCoverUrl,
+      s3KeyCover: null,
+      s3KeyCoverThumb: null,
+    }));
+  }, [releaseTracks, albumCoverUrl]);
+
   const {
     selectedTrack,
     setSelectedTrack,
     showTrackDetailsPanel,
     openTrackDetails,
     closeTrackDetails,
-  } = useTrackDetailsPanel<TrackItem>(tracks);
+  } = useTrackDetailsPanel<TrackItem>(displayReleaseTracks);
 
   function handlePlayTrack(url: string) {
     if (!selectedTrack) return;
     const player = usePlayerStore.getState();
 
     // Set playContext to all done release tracks for autoplay
-    const doneTracks = releaseTracks.filter((t) => t.status === "done");
+    const doneTracks = displayReleaseTracks.filter((t) => t.status === "done");
     const playContext = doneTracks.map((t) => ({
       id: t.id,
       title: t.title,
@@ -279,13 +295,13 @@ export default function ReleaseDetailPage() {
             <div className="flex items-center">
               <button
                 type="button"
-                onClick={() => router.push("/releases")}
+                onClick={() => router.push(selectedRelease?.type === "album" ? "/albums" : "/releases")}
                 className="inline-flex items-center gap-1.5 text-sm text-ink/55 transition-colors hover:text-ink"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                 </svg>
-                {t("releases.allReleases")}
+                {selectedRelease?.type === "album" ? t("albums.allAlbums") : t("releases.allReleases")}
               </button>
             </div>
 
@@ -482,6 +498,10 @@ export default function ReleaseDetailPage() {
                 </p>
               )}
 
+              {albumCoverUrl && (
+                <p className="text-xs text-ink-dim">{t("albums.albumCoverNote")}</p>
+              )}
+
               {selectedRelease && (
                 <ReleasePollManager
                   releaseId={selectedRelease.id}
@@ -493,7 +513,7 @@ export default function ReleaseDetailPage() {
                 <div className=" border border-line bg-white/5 p-8 text-sm text-ink-muted">{t("releases.loadingTracksList")}</div>
               ) : releaseTracks.length > 0 ? (
                 <TrackList
-                  tracks={releaseTracks}
+                  tracks={displayReleaseTracks}
                   autoQueueAfterPlay
                   enableDragReorder={isEditingOrder}
                   dragOrderKey={selectedRelease?.id}
@@ -520,7 +540,7 @@ export default function ReleaseDetailPage() {
                     })
                   }
                   selectedTrackId={selectedTrack?.id ?? null}
-                  hideCovers
+                  hideCovers={!albumCoverUrl}
                   showTrackNumbers
                 />
               ) : (
