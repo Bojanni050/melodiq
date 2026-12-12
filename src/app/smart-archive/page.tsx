@@ -9,6 +9,7 @@ import {
   useWorkspaceStore,
   usePlaylistStore,
   selectionModeFromEvent,
+  DEFAULT_WORKSPACE_NAME,
   type SelectionMode,
   type Track,
 } from "@/lib/store";
@@ -279,7 +280,7 @@ export default function SmartArchivePage() {
   // change similarity).
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const moveTracksToWorkspace = useWorkspaceStore((s) => s.moveTracksToWorkspace);
-  const createWorkspace = useWorkspaceStore((s) => s.createWorkspace);
+  const ensureWorkspace = useWorkspaceStore((s) => s.ensureWorkspace);
   const hydrateWorkspacesFromServer = useWorkspaceStore((s) => s.hydrateWorkspacesFromServer);
 
   // Add to playlist. Smart Archive keeps its own checked selection instead of
@@ -598,6 +599,53 @@ export default function SmartArchivePage() {
     );
   }
 
+  // Same local-paint approach for a playlist removal from the row menu:
+  // drop the name from the chip right away instead of waiting for a refetch.
+  function removePlaylistFromGroups(trackIds: string[], playlistName: string) {
+    const ids = new Set(trackIds);
+    setGroups((prev) =>
+      prev.map((group) => ({
+        ...group,
+        tracks: group.tracks.map((track) =>
+          ids.has(track.id) && track.playlistNames.includes(playlistName)
+            ? { ...track, playlistNames: track.playlistNames.filter((name) => name !== playlistName) }
+            : track
+        ),
+      }))
+    );
+  }
+
+  // Workspace chips come from the API payload too. Paint the new workspace
+  // locally right away: the store's PATCH is fire-and-forget, so an immediate
+  // refetch can race it and paint the stale workspace back over the row.
+  function markWorkspaceOnGroups(trackIds: string[], workspaceId: string | null, workspaceName: string) {
+    const ids = new Set(trackIds);
+    setGroups((prev) =>
+      prev.map((group) => ({
+        ...group,
+        tracks: group.tracks.map((track) =>
+          ids.has(track.id) ? { ...track, workspaceId, workspaceName } : track
+        ),
+      }))
+    );
+  }
+
+  // Single-track row menu callbacks: patch just that track's chips so the row
+  // reflects the action immediately, without reloading every group.
+  function handleTrackPlaylistAdded(trackId: string, playlistName: string) {
+    markPlaylistOnGroups([trackId], playlistName);
+  }
+
+  function handleTrackPlaylistRemoved(trackId: string, playlistName: string) {
+    removePlaylistFromGroups([trackId], playlistName);
+  }
+
+  function handleTrackWorkspaceMoved(trackId: string, workspaceName: string) {
+    const workspaceId =
+      workspaces.find((w) => w.name === workspaceName)?.id ?? null;
+    markWorkspaceOnGroups([trackId], workspaceId, workspaceName);
+  }
+
   function addGroupTracksToPlaylist(
     playlistId: string,
     playlistName: string,
@@ -673,20 +721,26 @@ export default function SmartArchivePage() {
       return;
     }
     moveTracksToWorkspace(workspaceId, ids);
+    // Paint the new workspace chip locally; a refetch could race the
+    // fire-and-forget PATCH and briefly (or permanently) show the old one.
+    markWorkspaceOnGroups(
+      ids,
+      workspaceId,
+      workspaceDisplayNameById.get(workspaceId) ?? DEFAULT_WORKSPACE_NAME
+    );
     setMoveGroup(null);
-    // Refetch so the new workspace chips show up; groups themselves do not
-    // change because a workspace move does not affect similarity.
-    void fetchGroups();
   }
 
-  function handleCreateWorkspaceForGroup(name: string) {
+  async function handleCreateWorkspaceForGroup(name: string) {
     if (!moveGroup) return;
-    const workspaceId = createWorkspace(name);
-    if (!workspaceId) return;
     const ids = moveGroupSelectedIds(moveGroup);
+    // ensureWorkspace is awaited (unlike the sync createWorkspace) so the
+    // workspace exists server-side before the tracks are assigned to it.
+    const workspaceId = await ensureWorkspace(name);
+    if (!workspaceId) return;
     if (ids.length > 0) moveTracksToWorkspace(workspaceId, ids);
+    markWorkspaceOnGroups(ids, workspaceId, name.trim());
     setMoveGroup(null);
-    void fetchGroups();
   }
 
   function handleMergeWorkspaceTriggerForGroup(existingWorkspace: { id: string; name: string }) {
@@ -698,10 +752,10 @@ export default function SmartArchivePage() {
     if (!moveGroup || !pendingWorkspaceMerge) return;
     const ids = moveGroupSelectedIds(moveGroup);
     if (ids.length > 0) moveTracksToWorkspace(pendingWorkspaceMerge.id, ids);
+    markWorkspaceOnGroups(ids, pendingWorkspaceMerge.id, pendingWorkspaceMerge.name);
     setPendingWorkspaceMerge(null);
     setShowMergeWorkspaceDialog(false);
     setMoveGroup(null);
-    void fetchGroups();
   }
 
   async function executeArchiveConfirmedGroup() {
@@ -1190,23 +1244,50 @@ export default function SmartArchivePage() {
                                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
                                     </svg>
                                   )}
-                                  {track.playlistNames.length > 0 && (
+                                  {track.playlistNames.length > 0 ? (
                                     <span
                                       className="text-[10px] px-1.5 py-0.5 rounded border border-line-strong bg-white/5 text-ink-muted shrink-0 truncate max-w-[16rem]"
                                       title={`In playlist${track.playlistNames.length === 1 ? "" : "s"}: ${track.playlistNames.join(", ")}`}
                                     >
                                       {track.playlistNames.join(", ")}
                                     </span>
-                                  )}
-                                  {track.workspaceName && (
+                                  ) : (
                                     <span
-                                      className="text-[10px] px-1.5 py-0.5 rounded border border-emerald-300/25 bg-emerald-400/10 text-emerald-200 shrink-0 truncate max-w-[12rem]"
-                                      title={`In workspace: ${track.workspaceName}`}
+                                      className="text-[10px] px-1.5 py-0.5 rounded border border-dashed border-line text-ink-dim shrink-0"
+                                      title="Not in any playlist"
                                     >
-                                      {track.workspaceName}
+                                      No playlist
                                     </span>
                                   )}
-                                  <span className="text-[10px] text-ink-dim shrink-0">{formatDuration(track.duration)}</span>
+                                  {(() => {
+                                    // A null workspaceName means the track lives in the
+                                    // Default Workspace (server truth), so always show
+                                    // the effective workspace instead of nothing.
+                                    const workspaceName = track.workspaceName ?? DEFAULT_WORKSPACE_NAME;
+                                    const isDefault = workspaceName === DEFAULT_WORKSPACE_NAME;
+                                    return (
+                                      <span
+                                        className={
+                                          isDefault
+                                            ? "text-[10px] px-1.5 py-0.5 rounded border border-line text-ink-dim shrink-0 truncate max-w-[12rem]"
+                                            : "text-[10px] px-1.5 py-0.5 rounded border border-emerald-300/25 bg-emerald-400/10 text-emerald-200 shrink-0 truncate max-w-[12rem]"
+                                        }
+                                        title={`In workspace: ${workspaceName}`}
+                                      >
+                                        {workspaceName}
+                                      </span>
+                                    );
+                                  })()}
+                                  <span
+                                    className="text-[10px] px-1.5 py-0.5 rounded border border-line bg-white/5 text-ink-muted shrink-0 tabular-nums"
+                                    title={
+                                      track.duration && track.duration > 0
+                                        ? `Duration: ${formatDuration(track.duration)}`
+                                        : "Duration unknown"
+                                    }
+                                  >
+                                    {formatDuration(track.duration)}
+                                  </span>
                                   <label
                                     className="inline-flex items-center gap-1 shrink-0 cursor-pointer select-none"
                                     onClick={(e) => e.stopPropagation()}
@@ -1278,6 +1359,9 @@ export default function SmartArchivePage() {
                                       onGoToTrackClick={() => goToTrackInLibrary(track.id)}
                                       onReusePrompt={handleReusePrompt}
                                       onChanged={() => void fetchGroups()}
+                                      onPlaylistAdded={handleTrackPlaylistAdded}
+                                      onPlaylistRemoved={handleTrackPlaylistRemoved}
+                                      onWorkspaceMoved={handleTrackWorkspaceMoved}
                                     />
                                   )}
                                 </div>

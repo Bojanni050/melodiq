@@ -37,6 +37,15 @@ interface TrackOptionsMenuProps {
    * a stale cover, rating or playlist chip after an action changed it.
    */
   onChanged?: () => void;
+  /**
+   * Fired right after this track was added to / removed from a playlist, and
+   * after it was moved to a workspace, so a parent showing its own copy of
+   * the track (Smart Archive) can paint the new playlist/workspace chip
+   * immediately instead of waiting for a refetch.
+   */
+  onPlaylistAdded?: (trackId: string, playlistName: string) => void;
+  onPlaylistRemoved?: (trackId: string, playlistName: string) => void;
+  onWorkspaceMoved?: (trackId: string, workspaceName: string) => void;
 }
 
 /**
@@ -60,6 +69,9 @@ export default function TrackOptionsMenu({
   onEditDetails,
   onGoToTrackClick,
   onChanged,
+  onPlaylistAdded,
+  onPlaylistRemoved,
+  onWorkspaceMoved,
 }: TrackOptionsMenuProps) {
   const actions = useTrackCardActions({ track, tracksById });
   const workspaces = useWorkspaceStore((s) => s.workspaces);
@@ -103,6 +115,54 @@ export default function TrackOptionsMenu({
     [workspaces]
   );
 
+  // Notify wrappers: run the shared action first, then tell the parent what
+  // changed so its copy of the track stays current without a refetch. The
+  // duplicate-add path adds nothing yet (that's its confirm dialog's job),
+  // so it must not notify here.
+  function handleAddToPlaylist(playlistId: string, playlistName: string, isDuplicate: boolean) {
+    actions.handleAddToPlaylistClick(playlistId, playlistName, isDuplicate);
+    if (!isDuplicate) onPlaylistAdded?.(track.id, playlistName);
+  }
+
+  function handleConfirmDuplicatePlaylistAdd() {
+    const pending = actions.pendingPlaylistAdd;
+    actions.confirmDuplicatePlaylistAdd();
+    if (pending) onPlaylistAdded?.(track.id, pending.name);
+  }
+
+  function handleConfirmAlreadyInPlaylistAdd() {
+    const playlistName = actions.alreadyInPlaylistInfo?.playlistName;
+    actions.confirmAlreadyInPlaylistAdd();
+    if (playlistName) onPlaylistAdded?.(track.id, playlistName);
+  }
+
+  function handleCreatePlaylistAndNotify(name: string) {
+    actions.handleCreatePlaylist(name);
+    onPlaylistAdded?.(track.id, name.trim());
+  }
+
+  function handleRemoveFromPlaylist(playlistId: string, playlistName: string) {
+    actions.handleRemoveFromPlaylistClick(playlistId);
+    onPlaylistRemoved?.(track.id, playlistName);
+  }
+
+  function handleMoveToWorkspaceAndNotify(workspaceId: string) {
+    actions.handleMoveToWorkspace(workspaceId);
+    const workspaceName = workspaceDisplayNameById.get(workspaceId);
+    if (workspaceName) onWorkspaceMoved?.(track.id, workspaceName);
+  }
+
+  function handleCreateWorkspaceAndNotify(name: string) {
+    actions.handleCreateWorkspace(name);
+    onWorkspaceMoved?.(track.id, name.trim());
+  }
+
+  function handleConfirmWorkspaceMergeAndNotify() {
+    const pending = actions.pendingWorkspaceMerge;
+    actions.confirmWorkspaceMerge();
+    if (pending) onWorkspaceMoved?.(track.id, pending.name);
+  }
+
   /** Hidden listener: the cover is regenerated on the server and announced with
    *  a window event, so a page showing its own copy of the track has to be told
    *  to re-fetch. Renders nothing. */
@@ -128,7 +188,7 @@ export default function TrackOptionsMenu({
       <CreatePlaylistDialog
         isOpen={actions.showCreatePlaylistDialog}
         onClose={() => actions.setShowCreatePlaylistDialog(false)}
-        onCreate={actions.handleCreatePlaylist}
+        onCreate={handleCreatePlaylistAndNotify}
       />
 
       {showCreateVoiceDialog && (
@@ -156,8 +216,8 @@ export default function TrackOptionsMenu({
         workspaceCoverById={workspaceCoverById}
         workspaceDisplayNameById={workspaceDisplayNameById}
         workspaces={workspaces}
-        onMoveToWorkspace={actions.handleMoveToWorkspace}
-        onCreateWorkspace={actions.handleCreateWorkspace}
+        onMoveToWorkspace={handleMoveToWorkspaceAndNotify}
+        onCreateWorkspace={handleCreateWorkspaceAndNotify}
         onMergeWorkspaceTrigger={actions.handleMergeWorkspaceTrigger}
       />
 
@@ -168,7 +228,7 @@ export default function TrackOptionsMenu({
           actions.setPendingWorkspaceMerge(null);
         }}
         workspaceName={actions.pendingWorkspaceMerge?.name || ""}
-        onConfirm={actions.confirmWorkspaceMerge}
+        onConfirm={handleConfirmWorkspaceMergeAndNotify}
       />
 
       <DuplicatePlaylistDialog
@@ -178,7 +238,7 @@ export default function TrackOptionsMenu({
           actions.setPendingPlaylistAdd(null);
         }}
         playlistName={actions.pendingPlaylistAdd?.name || ""}
-        onConfirm={actions.confirmDuplicatePlaylistAdd}
+        onConfirm={handleConfirmDuplicatePlaylistAdd}
       />
 
       <AlreadyInPlaylistDialog
@@ -189,14 +249,14 @@ export default function TrackOptionsMenu({
           (id) => tracksById?.get(id)?.title || id
         )}
         addedCount={actions.alreadyInPlaylistInfo?.addedCount ?? 0}
-        onAddAnyway={actions.confirmAlreadyInPlaylistAdd}
+        onAddAnyway={handleConfirmAlreadyInPlaylistAdd}
       />
 
       <PlaylistPickerDialog
         isOpen={actions.showPlaylistPickerDialog}
         onClose={() => actions.setShowPlaylistPickerDialog(false)}
         track={track}
-        onAddToPlaylist={actions.handleAddToPlaylistClick}
+        onAddToPlaylist={handleAddToPlaylist}
         onCreatePlaylistClick={() => {
           actions.setShowPlaylistPickerDialog(false);
           actions.setShowCreatePlaylistDialog(true);
@@ -221,9 +281,9 @@ export default function TrackOptionsMenu({
         onAddToQueue={onAddToQueue}
         onReusePrompt={onReusePrompt}
         onCreatePlaylistClick={() => actions.setShowCreatePlaylistDialog(true)}
-        onAddToPlaylistClick={actions.handleAddToPlaylistClick}
+        onAddToPlaylistClick={handleAddToPlaylist}
         onOpenPlaylistPicker={() => actions.setShowPlaylistPickerDialog(true)}
-        onRemoveFromPlaylistClick={actions.handleRemoveFromPlaylistClick}
+        onRemoveFromPlaylistClick={handleRemoveFromPlaylist}
         onOpenReleasePicker={() => actions.setShowReleasePickerDialog(true)}
         onRemoveFromReleaseClick={actions.handleRemoveFromReleaseClick}
         onUploadWavFile={
