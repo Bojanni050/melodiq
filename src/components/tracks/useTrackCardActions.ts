@@ -326,24 +326,18 @@ export function useTrackCardActions({
     trackIds?: string[]
   ) {
     const activeSelection = useSelectionStore.getState().selectedIds;
-    // Explicit ids win (bulk "Add to release" bar); otherwise the card falls
-    // back to the shared selection, or to just this track.
-    const explicitIds = trackIds && trackIds.length > 0 ? trackIds : null;
-    const ids =
-      explicitIds ??
-      (activeSelection.size > 1 && activeSelection.has(track.id)
+    // A real multi-selection (card opened from the shared selection) wins over a
+    // lone explicit id; the bulk bar always passes its full list.
+    const selectionIds =
+      activeSelection.size > 1 && activeSelection.has(track.id)
         ? Array.from(activeSelection)
-        : null);
+        : null;
+    const explicitIds = trackIds && trackIds.length > 0 ? trackIds : null;
+    const ids = explicitIds && (explicitIds.length > 1 || !selectionIds) ? explicitIds : selectionIds;
 
-    if (ids && ids.length > 1) {
+    if (ids) {
       // Single PATCH for the whole batch — per-track add-track calls race on
       // the server's max(position) lookup and collide on the unique index.
-      addTracksToRelease(releaseId, ids);
-      clearSelection();
-      return;
-    }
-
-    if (ids && ids.length === 1 && ids[0] !== track.id) {
       addTracksToRelease(releaseId, ids);
       clearSelection();
       return;

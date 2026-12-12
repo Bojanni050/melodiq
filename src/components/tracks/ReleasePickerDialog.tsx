@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useReleaseStore } from "@/lib/store";
+import { useReleaseStore, useSelectionStore } from "@/lib/store";
 import { useT } from "@/hooks/useT";
 import type { TrackItem } from "./types";
 
@@ -37,10 +37,16 @@ export default function ReleasePickerDialog({
   const [newType, setNewType] = useState("single");
   const [creating, setCreating] = useState(false);
 
-  const targetIds = useMemo(
-    () => (selectedTrackIds && selectedTrackIds.length > 0 ? selectedTrackIds : [track.id]),
-    [selectedTrackIds, track.id]
-  );
+  // The bulk bar passes its ids explicitly; a card opened from a multi-selection
+  // (kebab menu) falls back to the shared selection, like PlaylistPickerDialog.
+  // Computed per render (not memoised): the shared selection can change between
+  // openings while this component stays mounted with isOpen=false.
+  const targetIds = (() => {
+    if (selectedTrackIds && selectedTrackIds.length > 0) return selectedTrackIds;
+    const storeSelection = useSelectionStore.getState().selectedIds;
+    if (storeSelection.size > 1 && storeSelection.has(track.id)) return Array.from(storeSelection);
+    return [track.id];
+  })();
 
   const filteredReleases = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -294,7 +300,9 @@ export default function ReleasePickerDialog({
                   disabled={selected.size === 0}
                   className="h-12  bg-accent/80 px-5 text-sm font-medium text-ink transition-colors hover:bg-accent disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  Add{selected.size > 0 ? ` (${selected.size})` : ""}
+                  {selected.size > 0
+                    ? `Add ${targetIds.length} track${targetIds.length !== 1 ? "s" : ""}`
+                    : "Add"}
                 </button>
               </div>
             </div>
