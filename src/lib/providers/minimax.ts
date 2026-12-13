@@ -92,20 +92,8 @@ export async function generateMinimax({
   }
 }
 
-export async function getMinimaxCredits() {
-  const API_KEY = await getSetting("MINIMAX_API_KEY");
-  try {
-    const response = await axios.get(
-      "https://api.minimax.io/v1/user_balance",
-      {
-        headers: {
-          Authorization: `Bearer ${API_KEY}`,
-        },
-        timeout: 10000,
-      }
-    );
-    return response.data?.data?.balance ?? null;
-  } catch {
-    return null;
-  }
-}
+// MiniMax has no key-scoped balance endpoint any more: GET /v1/user_balance
+// answers 404 (2026-12-13) and its replacement /v1/admin/balance only accepts an
+// admin key, so a `sk-...` key cannot read a balance. getMinimaxCredits() was
+// removed for that reason; the credits widget shows PoYo's balance instead.
+

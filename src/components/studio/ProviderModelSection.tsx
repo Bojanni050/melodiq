@@ -7,7 +7,9 @@ const PROVIDERS = {
   poyo: { name: "PoYo", fullName: "PoYo (Suno)", models: ["v6", "v6-wild", "v6-mini", "v5.5", "v5", "v4.5", "v4", "minimax-music-2.6"], icon: "P" },
   tempolor: { name: "Tempolor", fullName: "Tempolor", models: ["tempolor-latest", "TemPolor i4", "TemPolor i3", "Eleven Music V2", "Lyria 3 Pro", "Mureka V9.5", "Mureka V9", "MiniMax 3.0"], icon: "T" },
   musicgpt: { name: "MusicGPT", fullName: "MusicGPT v6", models: ["v6"], icon: "M" },
-  minimax: { name: "Minimax", fullName: "MiniMax Music 2.6", models: ["music-2.6"], icon: "X" },
+  // MiniMax's own API is not offered here on purpose: its balance endpoint is
+  // gone, this deployment generates MiniMax through PoYo (MINIMAX_USE_POYO),
+  // and PoYo's MiniMax model is listed under PoYo instead.
   mureka: { name: "Mureka", fullName: "Mureka V9 (WaveSpeed)", models: ["mureka-v9"], icon: "W" },
   heartmula: { name: "HeartMuLa", fullName: "HeartMuLa (WaveSpeed)", models: ["heartmula"], icon: "H" },
   apiframe: { name: "APIFrame", fullName: "APIFrame AI", models: ["Suno (suno)", "Udio (udio)", "Mureka (mureka)", "Google Lyria 3 Pro (lyria-3-pro)", "ElevenLabs Music (elevenlabs-music)"], icon: "A" },

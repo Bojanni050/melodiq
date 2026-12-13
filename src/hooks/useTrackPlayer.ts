@@ -9,7 +9,6 @@ type CreditsResponse = {
   lyria: string | number;
   poyo: number | null;
   tempolor: number | null;
-  minimax: number | null;
   apiframe: number | null;
   apimart: number | null;
 };
@@ -37,7 +36,6 @@ export function useTrackPlayer({ tracksRef }: UseTrackPlayerOptions) {
     lyria: "Pay-per-use" as string | number,
     poyo: null as number | null,
     tempolor: null as number | null,
-    minimax: null as number | null,
     apiframe: null as number | null,
     apimart: null as number | null,
   });

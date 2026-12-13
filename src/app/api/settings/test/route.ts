@@ -239,11 +239,6 @@ const TEST_ENDPOINTS: Record<string, { url: string; keyPrefix: string; method: "
     keyPrefix: "",
     method: "POST",
   },
-  minimax: {
-    url: "https://api.minimax.io/v1/user_balance",
-    keyPrefix: "",
-    method: "GET",
-  },
   openrouter: {
     url: "https://openrouter.ai/api/v1/key",
     keyPrefix: "",
@@ -316,6 +311,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: result.ok, message: result.info });
   }
 
+  if (provider === "minimax") {
+    // MiniMax removed the key-scoped balance endpoint: GET /v1/user_balance is
+    // 404 and its replacement /v1/admin/balance refuses a normal `sk-` key. The
+    // only other authenticated call is a paid music generation, so there is
+    // nothing cheap left to verify the key against.
+    return NextResponse.json({
+      success: false,
+      message:
+        "Not verifiable — MiniMax has no read endpoint for a normal API key (its balance API now needs an admin key). Generations run through PoYo while MINIMAX_USE_POYO is on, so check PoYo's credits instead.",
+    });
+  }
+
   if (provider === "hopscotch") {
     const result = await testHopscotchApiKey(apiKey);
     return NextResponse.json({
@@ -354,8 +361,6 @@ export async function POST(request: Request) {
       info = `Connected — ${response.data.data?.balance ?? "unknown"} credits`;
     } else if (provider === "musicgpt") {
       info = `Connected — MusicGPT API is active`;
-    } else if (provider === "minimax") {
-      info = `Connected — MiniMax API is active`;
     } else if (provider === "mureka") {
       const credits = response.data?.data?.credits ?? response.data?.credits;
       info = credits !== undefined ? `Connected — ${credits} credits` : "Connected — WaveSpeed API is active";

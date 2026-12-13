@@ -358,6 +358,16 @@ export const useStudioStore = create<StudioState>()(
         if (persistedState?.rememberProviderChoice === false) {
           merged.selectedProviders = currentState.selectedProviders;
         }
+        // MiniMax was taken out of the provider picker (its balance endpoint is
+        // gone and this deployment generates it through PoYo). A persisted
+        // selection would restore a provider the picker cannot render, so it
+        // falls back to the studio default.
+        if (merged.selectedProviders?.minimax) {
+          const rest = { ...merged.selectedProviders };
+          delete rest.minimax;
+          merged.selectedProviders = Object.keys(rest).length > 0 ? rest : { apimart: "v6" };
+        }
+        if (merged.provider === "minimax") merged.provider = "apimart";
         // Ensure V6 defaults are present for existing persisted states
         if (merged.apimartVariety === undefined) merged.apimartVariety = "off";
         if (merged.apimartMaxMode === undefined) merged.apimartMaxMode = false;

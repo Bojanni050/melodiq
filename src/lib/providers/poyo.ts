@@ -467,15 +467,19 @@ export async function generateMinimaxMusic26({
 
 export async function getPoYoCredits() {
   const API_KEY = await getSetting("POYO_API_KEY");
+  if (!API_KEY) return null;
   try {
     const response = await axios.get("https://api.poyo.ai/api/user/balance", {
       headers: { Authorization: `Bearer ${API_KEY}` },
+      timeout: 8000,
     });
     const raw = response.data.data?.credits_amount;
     if (raw === null || raw === undefined) return null;
-    // PoYo returns credits as decimal (e.g. 9.08), multiply by 100 for whole credits
+    // PoYo reports whole credits (their docs show `"credits_amount": 17276`).
+    // This used to multiply anything below 100 by 100 on the assumption that
+    // the field was fractional, which turned a real balance of 50 into 5000.
     const num = typeof raw === "string" ? parseFloat(raw) : Number(raw);
-    return num < 100 ? Math.round(num * 100) : Math.round(num);
+    return Number.isFinite(num) ? Math.round(num) : null;
   } catch (error: any) {
     console.warn("[poyo] Failed to fetch credits:", error.message);
     return null;

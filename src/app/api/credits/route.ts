@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPoYoCredits } from "@/lib/providers/poyo";
 import { getTempolorCredits } from "@/lib/providers/tempolor";
-import { getMinimaxCredits } from "@/lib/providers/minimax";
 import { getApiframeCredits } from "@/lib/providers/apiframe";
 import { getApimartCredits } from "@/lib/providers/apimart";
 import { requireAuth } from "@/lib/require-auth";
@@ -33,10 +32,13 @@ export async function GET() {
   const auth = await requireAuth();
   if (auth instanceof NextResponse) return auth;
 
-  const [poyoCredits, tempolorCredits, minimaxCredits, apiframeCredits, apimartCredits] = await Promise.all([
+  // MiniMax is deliberately absent: it dropped the key-scoped balance endpoint
+  // (GET /v1/user_balance answers 404 since 2026-12-13; the replacement
+  // /v1/admin/balance only accepts an admin key) and this deployment routes
+  // MiniMax through PoYo anyway, so PoYo's balance is the one that matters.
+  const [poyoCredits, tempolorCredits, apiframeCredits, apimartCredits] = await Promise.all([
     withTimeout(getPoYoCredits(), null, "poyo"),
     withTimeout(getTempolorCredits(), null, "tempolor"),
-    withTimeout(getMinimaxCredits(), null, "minimax"),
     withTimeout(getApiframeCredits(), null, "apiframe"),
     withTimeout(getApimartCredits(), null, "apimart"),
   ]);
@@ -45,7 +47,6 @@ export async function GET() {
     lyria: "Pay-per-use",
     poyo: poyoCredits,
     tempolor: tempolorCredits,
-    minimax: minimaxCredits,
     apiframe: apiframeCredits,
     apimart: apimartCredits,
   });
