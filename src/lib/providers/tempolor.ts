@@ -140,6 +140,7 @@ export async function getTempolorStatus(jobId: string) {
           Authorization: API_KEY,
           "Content-Type": "application/json; charset=utf-8",
         },
+        timeout: 15000,
       }
     );
     return response.data;
@@ -150,11 +151,15 @@ export async function getTempolorStatus(jobId: string) {
 
 export async function getTempolorCredits() {
   const API_KEY = await getSetting("TEMPOLOR_API_KEY");
+  if (!API_KEY) return null;
   try {
     const response = await axios.post(
       "https://api.tempolor.com/open-apis/v1/account/billing",
       {},
-      { headers: { Authorization: API_KEY } }
+      // No timeout means a silent Tempolor host keeps this request open until
+      // the TCP connect gives up (~2 min on 2026-12-13), which used to stall
+      // /api/credits for the whole Studio form.
+      { headers: { Authorization: API_KEY }, timeout: 8000 }
     );
     const raw = response.data?.data?.balance;
     if (raw === null || raw === undefined) return null;
