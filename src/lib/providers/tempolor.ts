@@ -158,8 +158,10 @@ export async function getTempolorCredits() {
       {},
       // No timeout means a silent Tempolor host keeps this request open until
       // the TCP connect gives up (~2 min on 2026-12-13), which used to stall
-      // /api/credits for the whole Studio form.
-      { headers: { Authorization: API_KEY }, timeout: 8000 }
+      // /api/credits for the whole Studio form. Short on purpose: it is one
+      // number in a widget, and the balance endpoint either answers fast or
+      // not at all.
+      { headers: { Authorization: API_KEY }, timeout: 4000 }
     );
     const raw = response.data?.data?.balance;
     if (raw === null || raw === undefined) return null;
