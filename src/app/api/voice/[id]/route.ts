@@ -14,6 +14,12 @@ const MAX_DESCRIBE_LENGTH = 1000;
  * None of them is ever re-sent to APIMart when a track is generated — only the
  * persona id is — so editing here cannot change the voice itself.
  *
+ * `isOwnVoice` is the exception in kind: it marks the one clone that is the
+ * user's own voice, which Melody DNA needs to tell "your own voice" apart from
+ * a clone of someone else. Turning it on clears it everywhere else; turning it
+ * off leaves the library with no own voice, which the DNA reports as "a clone
+ * sang it" rather than guessing.
+ *
  * Any subset may be sent, but at least one field has to be present. Sending an
  * empty `styles`/`describe` clears it; an empty `name` is refused because it
  * would leave an unlabelable row in the picker.
@@ -28,7 +34,12 @@ export async function PATCH(
   const { userId } = auth;
 
   const body = await request.json().catch(() => null);
-  const updates: Partial<{ name: string; styles: string | null; describe: string | null }> = {};
+  const updates: Partial<{
+    name: string;
+    styles: string | null;
+    describe: string | null;
+    isOwnVoice: boolean;
+  }> = {};
 
   if (body && typeof body === "object" && "name" in body) {
     if (typeof body.name !== "string") {
@@ -63,15 +74,34 @@ export async function PATCH(
     updates.describe = describe ? describe.slice(0, MAX_DESCRIBE_LENGTH) : null;
   }
 
+  if (body && typeof body === "object" && "isOwnVoice" in body) {
+    if (typeof body.isOwnVoice !== "boolean") {
+      return NextResponse.json({ error: "isOwnVoice must be true or false" }, { status: 400 });
+    }
+    updates.isOwnVoice = body.isOwnVoice;
+  }
+
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
   }
 
-  const updated = await db
-    .update(clonedVoices)
-    .set({ ...updates, updatedAt: new Date() })
-    .where(and(eq(clonedVoices.id, id), eq(clonedVoices.userId, userId)))
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    // One own voice per user: clear the old flag first, then set the new one —
+    // inside a transaction so a concurrent read can never see two (the same
+    // rule `POST /api/voice/select` follows for the Studio's selection).
+    if (updates.isOwnVoice) {
+      await tx
+        .update(clonedVoices)
+        .set({ isOwnVoice: false })
+        .where(eq(clonedVoices.userId, userId));
+    }
+
+    return tx
+      .update(clonedVoices)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(and(eq(clonedVoices.id, id), eq(clonedVoices.userId, userId)))
+      .returning();
+  });
 
   if (updated.length === 0) {
     return NextResponse.json({ error: "Voice not found" }, { status: 404 });

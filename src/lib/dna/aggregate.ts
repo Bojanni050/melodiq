@@ -770,6 +770,16 @@ export function buildDnaProfile(
   const productionValues: Weighted[] = [];
   const genderValues: { value: string; weight: number }[] = [];
   const ownVoiceValues: Weighted[] = [];
+  // Split of the same tracks once the library says which clone is the user's own
+  // voice: `own_voice` alone cannot tell your own clone from someone else's.
+  const ownCloneValues: Weighted[] = [];
+  const otherCloneValues: Weighted[] = [];
+  const otherCloneUsage = new Map<string, number>();
+  const voiceLibrary = options.voice?.voices ?? [];
+  const ownVoiceIds = new Set(
+    voiceLibrary.filter((entry) => entry.isOwnVoice).map((entry) => entry.id),
+  );
+  const voiceNames = new Map(voiceLibrary.map((entry) => [entry.id, entry.name?.trim() || null]));
   const voiceUsageValues: TagGroup[] = [];
   const vocalScoreValues: Weighted[] = [];
   const lengthValues: Weighted[] = [];
@@ -869,10 +879,29 @@ export function buildDnaProfile(
 
     // Only tracks that recorded an answer count: pre-migration rows, other
     // providers and instrumentals are null, not "no". Plain count, like the
-    // instrumental share: "66% with your cloned voice" must mean 66% of the
+    // instrumental share: "66% with a cloned voice" must mean 66% of the
     // tracks, not a share skewed by how much those tracks were loved.
     if (!track.instrumental && track.ownVoice !== null) {
-      ownVoiceValues.push({ value: track.ownVoice ? 1 : 0, weight: 1 });
+      // Without a clone marked as the user's own voice, the only honest
+      // question is "did a clone sing it at all" — the card says exactly that.
+      // With a mark, the per-track `voice_id` decides between the two, because
+      // `own_voice` is true for every clone in the library.
+      if (ownVoiceIds.size === 0) {
+        ownVoiceValues.push({ value: track.ownVoice ? 1 : 0, weight: 1 });
+      } else if (!track.ownVoice || track.voiceId) {
+        // A clone we cannot name (its row was deleted) leaves the split alone
+        // instead of being reported as someone else's voice.
+        const isOwn = Boolean(track.voiceId && ownVoiceIds.has(track.voiceId));
+        // A clone sang it at all — either this user's own or one of the others.
+        // `own_voice` stays true for every clone in the library, so a stock
+        // voice (own_voice false) is neither half of the split.
+        const usedClone = isOwn || track.ownVoice === true;
+        ownCloneValues.push({ value: isOwn ? 1 : 0, weight: 1 });
+        otherCloneValues.push({ value: usedClone && !isOwn ? 1 : 0, weight: 1 });
+        if (usedClone && !isOwn && track.voiceId) {
+          otherCloneUsage.set(track.voiceId, (otherCloneUsage.get(track.voiceId) ?? 0) + 1);
+        }
+      }
     }
 
     // Which voice actually sang it. Weighted like everything else, so a voice
@@ -1010,9 +1039,32 @@ export function buildDnaProfile(
       key: "own_voice",
       category: "voice",
       label: "Own voice",
-      values: ownVoiceValues,
-      display: (ratio) => `${Math.round(ratio * 100)}% with your cloned voice`,
+      values: ownVoiceIds.size > 0 ? ownCloneValues : ownVoiceValues,
+      display: (ratio) =>
+        ownVoiceIds.size > 0
+          ? `${Math.round(ratio * 100)}% in your own voice`
+          : `${Math.round(ratio * 100)}% with a cloned voice`,
     }) ?? ownVoiceTrait(options.voice ?? null),
+    // The other half of the same tracks: which other clones did the singing. The
+    // names come along because "55% with another clone" without saying whose
+    // leaves the user guessing, and Roos/Lizza are the interesting part.
+    ratioTrait({
+      key: "borrowed_voice",
+      category: "voice",
+      label: "Other voices",
+      values: otherCloneValues,
+      display: (ratio) => {
+        const pct = Math.round(ratio * 100);
+        const top = [...otherCloneUsage.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([id]) => voiceNames.get(id))
+          .filter((name): name is string => Boolean(name))
+          .slice(0, 2);
+        return top.length > 0
+          ? `${pct}% with another clone — ${top.join(", ")}`
+          : `${pct}% with another clone`;
+      },
+    }),
     favoriteVoicesTrait(voiceUsageValues, options.voice ?? null),
     numericTrait({
       key: "vocal_score",

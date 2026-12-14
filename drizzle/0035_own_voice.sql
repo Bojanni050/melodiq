@@ -1,0 +1,1 @@
+ALTER TABLE "cloned_voices" ADD COLUMN "is_own_voice" boolean DEFAULT false NOT NULL;

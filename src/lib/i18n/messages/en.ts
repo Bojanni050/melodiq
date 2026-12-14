@@ -981,6 +981,7 @@ const en = {
       production_score: "Production score",
       vocal_gender: "Vocal gender",
       own_voice: "Own voice",
+      borrowed_voice: "Other voices",
       favorite_voices: "Favorite voices",
       vocal_score: "Vocal strength",
       length: "Average length",

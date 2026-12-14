@@ -208,7 +208,12 @@ export async function loadDnaVoiceProfile(
 ): Promise<DnaVoiceProfile | null> {
   if (artistAlias) return null;
   const rows = await db
-    .select({ id: clonedVoices.id, name: clonedVoices.name, isSelected: clonedVoices.isSelected })
+    .select({
+      id: clonedVoices.id,
+      name: clonedVoices.name,
+      isSelected: clonedVoices.isSelected,
+      isOwnVoice: clonedVoices.isOwnVoice,
+    })
     .from(clonedVoices)
     .where(and(eq(clonedVoices.userId, userId), eq(clonedVoices.status, "completed")))
     .orderBy(desc(clonedVoices.createdAt));
@@ -225,6 +230,7 @@ export async function loadDnaVoiceProfile(
       id: row.id,
       name: row.name?.trim() || null,
       isSelected: row.isSelected,
+      isOwnVoice: row.isOwnVoice,
     })),
   };
 }

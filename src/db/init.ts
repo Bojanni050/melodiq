@@ -531,6 +531,11 @@ ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS is_selected boolean NOT NULL 
 ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS styles varchar(200);
 ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS "describe" text;
 ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS source_track_id uuid;
+-- Which clone is the user's own voice (at most one). Melody DNA needs it to
+-- tell "your own voice" from a clone of someone else; before this column every
+-- clone counted as "your cloned voice". Existing rows stay false until the user
+-- marks one in Settings.
+ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS is_own_voice boolean NOT NULL DEFAULT false;
 `;
 
 // Melody DNA trait timestamps and locks (see schema.ts dnaTraits): additive and

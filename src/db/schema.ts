@@ -124,6 +124,11 @@ export const clonedVoices = pgTable("cloned_voices", {
   // sound), but once the user picks one explicitly, later clones never steal
   // the selection.
   isSelected: boolean("is_selected").notNull().default(false),
+  // The one clone in the library that is the user's own voice — at most one per
+  // user, enforced by the route like `is_selected` above. Melody DNA reads it to
+  // separate "your own voice" from a clone of someone else: `own_voice` on a
+  // track only says that *a* clone sang it, and Lizza or Roos count there too.
+  isOwnVoice: boolean("is_own_voice").notNull().default(false),
   status: varchar("status", { length: 20 }).default("pending").notNull(),
   sourceAudioUrl: text("source_audio_url").notNull(),
   error: text("error"),

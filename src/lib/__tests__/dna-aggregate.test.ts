@@ -309,7 +309,67 @@ describe("sourceWeight", () => {
     expect(own?.kind).toBe("ratio");
     expect(own?.valueNumber).toBeCloseTo(66.7, 1);
     expect(own?.sourceCount).toBe(3);
-    expect(own?.display).toBe("67% with your cloned voice");
+    expect(own?.display).toBe("67% with a cloned voice");
+  });
+
+  it("separates the user's own clone from the other clones in the library", () => {
+    const voices = [
+      { id: "voice-me", name: "Bojan", isSelected: true, isOwnVoice: true },
+      { id: "voice-roos", name: "Roos", isSelected: false },
+      { id: "voice-lizza", name: "Lizza", isSelected: false },
+    ];
+    const result = buildDnaProfile(
+      [
+        makeTrack({ ownVoice: true, voiceId: "voice-me" }),
+        makeTrack({ ownVoice: true, voiceId: "voice-roos" }),
+        makeTrack({ ownVoice: true, voiceId: "voice-roos" }),
+        makeTrack({ ownVoice: true, voiceId: "voice-lizza" }),
+        makeTrack({ ownVoice: false }),
+      ],
+      { now, voice: { voiceCount: 3, selectedName: "Bojan", voices } },
+    );
+
+    const own = trait(result, "own_voice");
+    expect(own?.valueNumber).toBeCloseTo(20, 1);
+    expect(own?.sourceCount).toBe(5);
+    expect(own?.display).toBe("20% in your own voice");
+
+    const other = trait(result, "borrowed_voice");
+    expect(other?.category).toBe("voice");
+    expect(other?.valueNumber).toBeCloseTo(60, 1);
+    expect(other?.sourceCount).toBe(5);
+    expect(other?.display).toBe("60% with another clone — Roos, Lizza");
+  });
+
+  it("leaves a clone it cannot name out of the own/other split", () => {
+    const voices = [{ id: "voice-me", name: "Bojan", isSelected: true, isOwnVoice: true }];
+    const result = buildDnaProfile(
+      [
+        makeTrack({ ownVoice: true, voiceId: "voice-me" }),
+        // The clone row was deleted, so `voice_id` is null while the flag stays
+        // true: counting it as "someone else's voice" would be a guess.
+        makeTrack({ ownVoice: true, voiceId: null }),
+        makeTrack({ ownVoice: false }),
+      ],
+      { now, voice: { voiceCount: 1, selectedName: "Bojan", voices } },
+    );
+
+    expect(trait(result, "own_voice")?.valueNumber).toBeCloseTo(50, 1);
+    expect(trait(result, "borrowed_voice")?.valueNumber).toBeCloseTo(0, 1);
+    expect(trait(result, "own_voice")?.sourceCount).toBe(2);
+  });
+
+  it("has no other-voices trait when no clone is marked as the user's own", () => {
+    const result = buildDnaProfile([makeTrack({ ownVoice: true, voiceId: "voice-roos" })], {
+      now,
+      voice: {
+        voiceCount: 1,
+        selectedName: "Roos",
+        voices: [{ id: "voice-roos", name: "Roos", isSelected: true }],
+      },
+    });
+
+    expect(trait(result, "borrowed_voice")).toBeNull();
   });
 
   it("counts own voice per track, not by how much those tracks are loved", () => {

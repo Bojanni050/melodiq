@@ -10,6 +10,7 @@ interface ClonedVoice {
   styles: string | null;
   describe: string | null;
   isSelected: boolean;
+  isOwnVoice: boolean;
   error: string | null;
   sourceTrackId: string | null;
   sourceTrackTitle: string | null;
@@ -119,6 +120,31 @@ export default function ClonedVoicesSection() {
     [fetchVoices]
   );
 
+  const handleOwnVoice = useCallback(
+    async (voice: ClonedVoice) => {
+      setBusyId(voice.id);
+      setError(null);
+      try {
+        const res = await fetch(`/api/voice/${voice.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isOwnVoice: !voice.isOwnVoice }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => null);
+          setError(data?.error || "Could not mark that voice");
+          return;
+        }
+        await fetchVoices();
+      } catch {
+        setError("Could not mark that voice");
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [fetchVoices]
+  );
+
   const handleDelete = useCallback(
     async (voice: ClonedVoice) => {
       const label = voice.name?.trim() || "this voice";
@@ -155,6 +181,10 @@ export default function ClonedVoicesSection() {
             Personas APIMart extracted from your tracks or audio uploads. The Studio only offers the
             ones that are ready; this list keeps the rest so you can see where a voice came from or
             remove it.
+          </p>
+          <p className="mt-2 text-sm text-ink-dim">
+            Mark the clone that is your own voice. Melody DNA uses it to separate your voice from
+            clones of other people — without the mark every clone counts the same.
           </p>
         </div>
         <button
@@ -215,6 +245,22 @@ export default function ClonedVoicesSection() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
+                  {voice.status === "completed" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleOwnVoice(voice)}
+                      disabled={busyId === voice.id}
+                      aria-pressed={voice.isOwnVoice}
+                      title="Melody DNA uses this to tell your own voice from a clone of someone else"
+                      className={
+                        voice.isOwnVoice
+                          ? "text-xs px-2.5 py-1 rounded-full bg-accent/15 text-accent"
+                          : "btn-secondary text-xs px-2.5 py-1"
+                      }
+                    >
+                      My voice
+                    </button>
+                  )}
                   {voice.status === "completed" && !voice.isSelected && (
                     <button
                       type="button"

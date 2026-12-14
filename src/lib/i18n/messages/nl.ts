@@ -984,6 +984,7 @@ const nl: typeof en = {
       production_score: "Productiescore",
       vocal_gender: "Zangstem",
       own_voice: "Eigen stem",
+      borrowed_voice: "Andere stemmen",
       favorite_voices: "Favoriete stemmen",
       vocal_score: "Zangsterkte",
       length: "Gemiddelde lengte",

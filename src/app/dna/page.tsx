@@ -83,6 +83,7 @@ const TRAIT_LABEL_KEYS: Record<string, TranslationKey> = {
   production_score: "dna.traits.production_score",
   vocal_gender: "dna.traits.vocal_gender",
   own_voice: "dna.traits.own_voice",
+  borrowed_voice: "dna.traits.borrowed_voice",
   favorite_voices: "dna.traits.favorite_voices",
   vocal_score: "dna.traits.vocal_score",
   length: "dna.traits.length",

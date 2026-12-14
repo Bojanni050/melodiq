@@ -57,6 +57,12 @@ export type DnaVoice = {
   /** User-given label; null when the clone was never named. */
   name: string | null;
   isSelected: boolean;
+  /**
+   * True for the one clone the user marked as their own voice. Absent on older
+   * callers/tests, which read as false: without the mark the DNA can only say a
+   * clone sang a track, not whose.
+   */
+  isOwnVoice?: boolean;
 };
 
 /**
