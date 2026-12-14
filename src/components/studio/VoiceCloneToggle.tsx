@@ -15,6 +15,8 @@ interface ClonedVoice {
   name: string | null;
   /** The one voice the Studio sends as persona_id — set via /api/voice/select. */
   isSelected: boolean;
+  /** Marked as the user's own voice; Melody DNA splits its voice traits on it. */
+  isOwnVoice: boolean;
   error: string | null;
   createdAt: string;
 }
@@ -454,7 +456,9 @@ export default function VoiceCloneToggle({
                       {voiceLabel(voice)}
                     </span>
                     <span className="block truncate text-[10px] text-ink-dim">
-                      {voiceStatusText(voice)}
+                      {voice.isOwnVoice
+                        ? `${t("studio.voiceOwnVoiceBadge")} · ${voiceStatusText(voice)}`
+                        : voiceStatusText(voice)}
                     </span>
                   </span>
                 </button>
@@ -544,7 +548,17 @@ export default function VoiceCloneToggle({
         onClose={() => setNameTarget(null)}
         voice={nameTarget}
         onSaved={(updated) =>
-          setVoices((prev) => prev.map((v) => (v.id === updated.id ? { ...v, name: updated.name } : v)))
+          setVoices((prev) =>
+            prev.map((v) =>
+              v.id === updated.id
+                ? { ...v, name: updated.name, isOwnVoice: Boolean(updated.isOwnVoice) }
+                : // Marking one clone as the user's own clears the others server-side,
+                  // so mirror that here instead of showing two marked rows.
+                  updated.isOwnVoice
+                  ? { ...v, isOwnVoice: false }
+                  : v
+            )
+          )
         }
       />
 

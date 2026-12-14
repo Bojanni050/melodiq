@@ -420,6 +420,10 @@ const en = {
     voiceNamePlaceholder: "e.g. Warm baritone",
     saveVoiceName: "Save name",
     nameVoiceFailed: "Could not save the name",
+    voiceOwnVoiceLabel: "This is my own voice",
+    voiceOwnVoiceBadge: "My voice",
+    voiceOwnVoiceHint:
+      "Melody DNA then counts this clone as your voice instead of someone else's. Only one clone can be marked.",
     voicePickerLabel: "Voice to use",
     voiceHeading: "Voice",
     voiceListHint: "Pick the voice the next generation should sing with.",

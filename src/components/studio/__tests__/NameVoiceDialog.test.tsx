@@ -48,10 +48,67 @@ describe("NameVoiceDialog", () => {
 
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH");
     expect(patch).toBeTruthy();
-    // The name is trimmed before it is stored, matching the API route.
-    expect(JSON.parse(String(patch![1]!.body))).toEqual({ name: "Warm baritone" });
+    // The name is trimmed before it is stored, matching the API route. The
+    // own-voice mark travels with it so one save covers both fields.
+    expect(JSON.parse(String(patch![1]!.body))).toEqual({
+      name: "Warm baritone",
+      isOwnVoice: false,
+    });
     expect(onSaved).toHaveBeenCalledWith({ id: "voice-1", name: "Warm baritone" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the own-voice mark when the box is ticked", async () => {
+    const fetchMock = mockApi({
+      "PATCH /api/voice/voice-1": () =>
+        new Response(
+          JSON.stringify({ voice: { id: "voice-1", name: "Warm baritone", isOwnVoice: true } }),
+          { status: 200 }
+        ),
+    });
+    const onSaved = vi.fn();
+
+    render(
+      <NameVoiceDialog
+        isOpen
+        onClose={vi.fn()}
+        voice={{ id: "voice-1", name: "Warm baritone", isOwnVoice: false }}
+        onSaved={onSaved}
+      />
+    );
+
+    const box = screen.getByLabelText("This is my own voice") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("Save name"));
+    });
+
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH");
+    expect(JSON.parse(String(patch![1]!.body))).toEqual({
+      name: "Warm baritone",
+      isOwnVoice: true,
+    });
+    expect(onSaved).toHaveBeenCalledWith({
+      id: "voice-1",
+      name: "Warm baritone",
+      isOwnVoice: true,
+    });
+  });
+
+  it("shows the stored mark as already ticked", () => {
+    mockApi();
+    render(
+      <NameVoiceDialog
+        isOpen
+        onClose={vi.fn()}
+        voice={{ id: "voice-1", name: "Warm baritone", isOwnVoice: true }}
+        onSaved={vi.fn()}
+      />
+    );
+
+    expect((screen.getByLabelText("This is my own voice") as HTMLInputElement).checked).toBe(true);
   });
 
   it("keeps the save button disabled for an empty or whitespace name", () => {

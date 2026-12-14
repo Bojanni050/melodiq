@@ -5,13 +5,20 @@ import { useT } from "@/hooks/useT";
 
 const MAX_NAME_LENGTH = 120;
 
+interface VoiceTarget {
+  id: string;
+  name: string | null;
+  /** Melody DNA's "this clone is my own voice" mark. */
+  isOwnVoice?: boolean;
+}
+
 interface NameVoiceDialogProps {
   isOpen: boolean;
   onClose: () => void;
   /** The voice being (re)named — null while no completed voice exists. */
-  voice: { id: string; name: string | null } | null;
+  voice: VoiceTarget | null;
   /** Receives the updated voice row so the caller can refresh its list. */
-  onSaved: (voice: { id: string; name: string | null }) => void;
+  onSaved: (voice: VoiceTarget) => void;
 }
 
 /**
@@ -19,19 +26,27 @@ interface NameVoiceDialogProps {
  * that were left unnamed when they were created (e.g. "Skip for now" in the
  * track's Create Voice dialog, or a direct Studio upload).
  *
- * This only patches the local label; APIMart keeps its own persona id.
+ * It also carries the "my own voice" mark, because that is the same decision
+ * as the name: which clone of the library is the user. Melody DNA reads the
+ * mark to tell "your own voice" from a clone of someone else, and the API
+ * enforces a single marked clone per account.
+ *
+ * Name and mark only patch the local row; APIMart keeps its own persona id.
  */
 export default function NameVoiceDialog({ isOpen, onClose, voice, onSaved }: NameVoiceDialogProps) {
   const t = useT();
   const [name, setName] = useState("");
+  const [ownVoice, setOwnVoice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  // Prefill on every opening so renaming starts from the current label.
+  // Prefill on every opening so renaming starts from the current label and
+  // the checkbox mirrors the stored mark instead of resetting it.
   useEffect(() => {
     if (!isOpen) return;
     setName(voice?.name ?? "");
+    setOwnVoice(Boolean(voice?.isOwnVoice));
     setError(null);
     nameInputRef.current?.focus();
   }, [isOpen, voice]);
@@ -50,7 +65,7 @@ export default function NameVoiceDialog({ isOpen, onClose, voice, onSaved }: Nam
       const res = await fetch(`/api/voice/${voice.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed }),
+        body: JSON.stringify({ name: trimmed, isOwnVoice: ownVoice }),
       });
       const data = await res.json();
       if (!res.ok || !data.voice) {
@@ -64,7 +79,7 @@ export default function NameVoiceDialog({ isOpen, onClose, voice, onSaved }: Nam
     } finally {
       setSaving(false);
     }
-  }, [name, onClose, onSaved, t, voice]);
+  }, [name, onClose, onSaved, ownVoice, t, voice]);
 
   if (!isOpen || !voice) return null;
 
@@ -94,6 +109,22 @@ export default function NameVoiceDialog({ isOpen, onClose, voice, onSaved }: Nam
           aria-label={t("studio.voiceNameLabel")}
           className="mt-4 w-full border border-line bg-black/30 px-3 py-2 text-sm text-ink placeholder:text-ink-dim focus:border-white/30 focus:outline-none"
         />
+
+        <label className="mt-3 flex items-start gap-2.5 text-sm text-ink-muted">
+          <input
+            type="checkbox"
+            checked={ownVoice}
+            onChange={(e) => setOwnVoice(e.target.checked)}
+            aria-label={t("studio.voiceOwnVoiceLabel")}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
+          />
+          <span>
+            {t("studio.voiceOwnVoiceLabel")}
+            <span className="mt-0.5 block text-xs text-ink-dim">
+              {t("studio.voiceOwnVoiceHint")}
+            </span>
+          </span>
+        </label>
 
         {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
 

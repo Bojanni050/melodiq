@@ -423,6 +423,10 @@ const nl: typeof en = {
     voiceNamePlaceholder: "bijv. Warme bariton",
     saveVoiceName: "Naam opslaan",
     nameVoiceFailed: "Naam opslaan mislukt",
+    voiceOwnVoiceLabel: "Dit is mijn eigen stem",
+    voiceOwnVoiceBadge: "Mijn stem",
+    voiceOwnVoiceHint:
+      "Melody DNA telt deze clone dan als jouw stem in plaats van die van iemand anders. Er kan er maar één gemarkeerd zijn.",
     voicePickerLabel: "Te gebruiken stem",
     voiceHeading: "Stem",
     voiceListHint: "Kies de stem waarmee de volgende generatie moet zingen.",
