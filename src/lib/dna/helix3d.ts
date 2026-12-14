@@ -30,6 +30,22 @@ export const HELIX3D_BEAD_RADIUS = 0.135;
 /** Tube radius of the strands and the rungs. */
 export const HELIX3D_STRAND_RADIUS = 0.095;
 export const HELIX3D_RUNG_RADIUS = 0.026;
+/**
+ * Breathing room around the stack in the camera fit: the helix covers
+ * 1 / padding of the stage height. The stage height below depends on it, so the
+ * renderer must fit with the same value.
+ */
+export const HELIX3D_CAMERA_PADDING = 1.26;
+/** CSS pixels a label pill owns per row (26px pill plus slack for the nudges). */
+export const HELIX3D_LABEL_ROW_PX = 32;
+/** CSS pixels a category break adds, so the gap reads as a gap in the column. */
+export const HELIX3D_CATEGORY_GAP_PX = 20;
+export const HELIX3D_STAGE_MIN = 420;
+/**
+ * Beyond this the canvas would get silly tall; a profile that long compresses
+ * the rows and lets the label column sort out the rest.
+ */
+export const HELIX3D_STAGE_MAX = 2600;
 
 const TAU = Math.PI * 2;
 
@@ -142,7 +158,7 @@ export function beadPosition(angle: number, radius: number, y: number): Helix3dP
 export function fitCameraDistance(
   height: number,
   fovDeg: number = HELIX3D_FOV,
-  padding = 1.16
+  padding = HELIX3D_CAMERA_PADDING
 ): number {
   const halfHeight = (Math.max(height, HELIX3D_ROW_HEIGHT) / 2) * padding;
   const halfFov = (fovDeg * Math.PI) / 360;
@@ -155,11 +171,18 @@ export function fitCameraDistance(
  * Stage height in CSS pixels. Labels need a fixed slot per row or the pills
  * collide on a long profile, so the stage grows with the trait count instead of
  * squeezing everything into one viewport.
+ *
+ * The height is derived from that slot rather than guessed: the camera fits the
+ * stack with HELIX3D_CAMERA_PADDING around it, so the ladder on screen covers
+ * `stage / padding`. Asking for HELIX3D_LABEL_ROW_PX per row therefore means the
+ * stage has to be `ladder * padding` tall, which is what keeps every rung level
+ * with its pill while the helix is folded out.
  */
 export function helix3dStageHeight(traitCount: number, gapCount: number): number {
   if (traitCount === 0) return 360;
-  const rowPx = 30;
-  const gapPx = 18;
-  const base = 132;
-  return Math.min(1320, Math.max(420, base + traitCount * rowPx + gapCount * gapPx));
+  const ladderPx =
+    Math.max(0, traitCount - 1) * HELIX3D_LABEL_ROW_PX +
+    Math.max(0, gapCount) * HELIX3D_CATEGORY_GAP_PX;
+  const stage = ladderPx * HELIX3D_CAMERA_PADDING;
+  return Math.round(Math.min(HELIX3D_STAGE_MAX, Math.max(HELIX3D_STAGE_MIN, stage)));
 }

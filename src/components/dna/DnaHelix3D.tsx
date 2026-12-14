@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { categoryGapIndices, type HelixTraitInput } from "@/lib/dna/helix";
 import {
   HELIX3D_BEAD_RADIUS,
+  HELIX3D_CAMERA_PADDING,
   HELIX3D_FOV,
   HELIX3D_RADIUS,
   HELIX3D_RUNG_RADIUS,
@@ -372,7 +373,7 @@ export default function DnaHelix3D({
         if (unwoundRef.current) applyPose(1, 0);
 
         // ---- camera fitting -------------------------------------------------
-        let baseDistance = fitCameraDistance(layout.height, HELIX3D_FOV, 1.26);
+        let baseDistance = fitCameraDistance(layout.height, HELIX3D_FOV, HELIX3D_CAMERA_PADDING);
         let zoom = 1;
         const applyCamera = () => {
           camera.position.set(0, 0, baseDistance / zoom);
@@ -387,7 +388,7 @@ export default function DnaHelix3D({
           renderer.setSize(width, height, false);
           composer.setSize(width, height);
           camera.aspect = width / height;
-          const vertical = fitCameraDistance(layout.height, HELIX3D_FOV, 1.26);
+          const vertical = fitCameraDistance(layout.height, HELIX3D_FOV, HELIX3D_CAMERA_PADDING);
           const halfWidth = HELIX3D_RADIUS * 1.45;
           const halfFov = (HELIX3D_FOV * Math.PI) / 360;
           const horizontal = halfWidth / (Math.tan(halfFov) * camera.aspect);

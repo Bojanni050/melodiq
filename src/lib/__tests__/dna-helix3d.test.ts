@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  HELIX3D_CAMERA_PADDING,
   HELIX3D_CATEGORY_GAP,
+  HELIX3D_LABEL_ROW_PX,
   HELIX3D_ROW_HEIGHT,
+  HELIX3D_STAGE_MAX,
   HELIX3D_UNWOUND_ANGLE,
   beadAngle,
   beadPosition,
@@ -12,7 +15,7 @@ import {
   shortestAngleDelta,
   unwindEase,
 } from "../dna/helix3d";
-import type { HelixTraitInput } from "../dna/helix";
+import { categoryGapIndices, type HelixTraitInput } from "../dna/helix";
 
 function trait(key: string, category = "sound"): HelixTraitInput {
   return {
@@ -113,8 +116,24 @@ describe("camera fit", () => {
 
 describe("helix3dStageHeight", () => {
   it("grows with the row count and stays within bounds", () => {
-    expect(helix3dStageHeight(10, 1)).toBeGreaterThan(helix3dStageHeight(4, 0));
+    expect(helix3dStageHeight(20, 2)).toBeGreaterThan(helix3dStageHeight(12, 0));
     expect(helix3dStageHeight(0, 0)).toBe(360);
-    expect(helix3dStageHeight(200, 20)).toBe(1320);
+    expect(helix3dStageHeight(200, 20)).toBe(HELIX3D_STAGE_MAX);
+  });
+
+  it("leaves every row a full label slot on screen", () => {
+    // The ladder covers stage / padding, so the projected row height is what
+    // decides whether a pill fits. A squeezed ladder is what made the label
+    // column drift away from its rungs.
+    for (const traitCount of [12, 24, 40, 60]) {
+      const traits = Array.from({ length: traitCount }, (_, index) =>
+        trait(`t${index}`, index < traitCount / 2 ? "sound" : "voice")
+      );
+      const gaps = categoryGapIndices(traits);
+      const layout = buildHelix3dLayout(traits, gaps);
+      const stageHeight = helix3dStageHeight(traits.length, gaps.length);
+      const pxPerUnit = stageHeight / HELIX3D_CAMERA_PADDING / layout.height;
+      expect(pxPerUnit * HELIX3D_ROW_HEIGHT).toBeGreaterThanOrEqual(HELIX3D_LABEL_ROW_PX - 1);
+    }
   });
 });
