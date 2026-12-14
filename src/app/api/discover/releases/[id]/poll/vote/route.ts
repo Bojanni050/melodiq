@@ -28,11 +28,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const release = await db
-    .select({ id: releases.id })
+    .select({ id: releases.id, type: releases.type })
     .from(releases)
     .where(and(eq(releases.id, id), eq(releases.isPublic, true)))
     .limit(1);
   if (!release[0]) return NextResponse.json({ error: "Release not found" }, { status: 404 });
+  if (release[0].type === "album") {
+    return NextResponse.json({ error: "Polls zijn niet beschikbaar voor albums" }, { status: 400 });
+  }
 
   const pollRows = await db
     .select({ id: releasePolls.id, isOpen: releasePolls.isOpen, closesAt: releasePolls.closesAt })

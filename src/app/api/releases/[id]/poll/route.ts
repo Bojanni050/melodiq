@@ -35,6 +35,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const existing = await getUserReleaseById(auth.userId, id);
   if (!existing) return NextResponse.json({ error: "Release not found" }, { status: 404 });
+  if (existing.type === "album") {
+    return NextResponse.json({ error: "Polls zijn niet beschikbaar voor albums" }, { status: 400 });
+  }
 
   try {
     const body = await request.json().catch(() => null);
@@ -106,6 +109,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   const existing = await getUserReleaseById(auth.userId, id);
   if (!existing) return NextResponse.json({ error: "Release not found" }, { status: 404 });
+  if (existing.type === "album") {
+    return NextResponse.json({ error: "Polls zijn niet beschikbaar voor albums" }, { status: 400 });
+  }
 
   try {
     const body = await request.json().catch(() => null);

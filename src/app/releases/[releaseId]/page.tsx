@@ -502,7 +502,7 @@ export default function ReleaseDetailPage() {
                 <p className="text-xs text-ink-dim">{t("albums.albumCoverNote")}</p>
               )}
 
-              {selectedRelease && (
+              {selectedRelease && selectedRelease.type !== "album" && (
                 <ReleasePollManager
                   releaseId={selectedRelease.id}
                   tracks={releaseTracks.map((track) => ({ id: track.id, title: track.title }))}

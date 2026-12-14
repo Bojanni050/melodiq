@@ -18,11 +18,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
 
   const release = await db
-    .select({ id: releases.id })
+    .select({ id: releases.id, type: releases.type })
     .from(releases)
     .where(and(eq(releases.id, id), eq(releases.isPublic, true)))
     .limit(1);
   if (!release[0]) return NextResponse.json({ error: "Release not found" }, { status: 404 });
+  // Polls zijn alleen beschikbaar voor singles en EP's, niet voor albums.
+  if (release[0].type === "album") return NextResponse.json({ poll: null });
 
   const poll = await getReleasePollResult(id);
   if (!poll) return NextResponse.json({ poll: null });

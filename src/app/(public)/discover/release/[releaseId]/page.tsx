@@ -295,7 +295,7 @@ export default function PublicReleasePage() {
 
             {/* Track List Section */}
             <section className="space-y-4">
-              {release && releaseId && (
+              {release && releaseId && release.type !== "album" && (
                 <ReleasePollVote
                   releaseId={releaseId}
                   trackTitles={Object.fromEntries(

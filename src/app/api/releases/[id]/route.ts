@@ -367,6 +367,13 @@ export async function PATCH(
         .set({ type, updatedAt: new Date() })
         .where(and(eq(releases.id, id), eq(releases.userId, auth.userId)));
 
+      // Polls bestaan alleen voor singles/EP's: een album mag er geen houden.
+      if (type === "album") {
+        await db
+          .delete(releasePolls)
+          .where(and(eq(releasePolls.releaseId, id), eq(releasePolls.userId, auth.userId)));
+      }
+
       return respondWithRelease(auth.userId, id);
     }
 
