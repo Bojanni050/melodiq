@@ -173,7 +173,6 @@ CREATE TABLE IF NOT EXISTS "release_tracks" (
   "release_id" uuid NOT NULL REFERENCES "releases"("id") ON DELETE CASCADE,
   "track_id" uuid NOT NULL REFERENCES "tracks"("id") ON DELETE CASCADE,
   "position" integer NOT NULL,
-  "side" varchar(10),
   "created_at" timestamp NOT NULL DEFAULT now()
 );
 

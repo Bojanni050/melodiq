@@ -6,7 +6,6 @@ import { releases, releaseTracks, tracks } from "@/db/schema";
 export type ReleaseTrackPayload = {
   trackId: string;
   position: number;
-  side: string | null;
 };
 
 export type ReleasePayload = {
@@ -63,7 +62,6 @@ export async function getUserReleasesWithTracks(userId: string): Promise<Release
       releaseId: releaseTracks.releaseId,
       trackId: releaseTracks.trackId,
       position: releaseTracks.position,
-      side: releaseTracks.side,
     })
     .from(releaseTracks)
     .where(inArray(releaseTracks.releaseId, releaseIds))
@@ -72,7 +70,7 @@ export async function getUserReleasesWithTracks(userId: string): Promise<Release
   const tracksByReleaseId = new Map<string, ReleaseTrackPayload[]>();
   releaseTrackRows.forEach((row) => {
     const list = tracksByReleaseId.get(row.releaseId) ?? [];
-    list.push({ trackId: row.trackId, position: row.position, side: row.side ?? null });
+    list.push({ trackId: row.trackId, position: row.position });
     tracksByReleaseId.set(row.releaseId, list);
   });
 

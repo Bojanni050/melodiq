@@ -41,7 +41,6 @@ export default function ReleaseDetailPage() {
     loadReleases,
     reorderReleaseTracks,
     removeTrackFromRelease,
-    setTrackSide,
     renameRelease,
     updateReleaseType,
     updateReleaseCover,
@@ -492,12 +491,6 @@ export default function ReleaseDetailPage() {
                 </div>
               )}
 
-              {selectedRelease?.type === "single" && releaseTracks.length > 1 && (
-                <p className="text-xs text-ink-dim">
-                  {t("releases.abTip")}
-                </p>
-              )}
-
               {albumCoverUrl && (
                 <p className="text-xs text-ink-dim">{t("albums.albumCoverNote")}</p>
               )}
@@ -549,32 +542,6 @@ export default function ReleaseDetailPage() {
                 </div>
               )}
 
-              {selectedRelease && releaseTracks.length > 0 && (
-                <div className="space-y-1.5">
-                  {releaseTracks.map((track) => {
-                    const rt = selectedRelease.tracks.find((t) => t.trackId === track.id);
-                    return (
-                      <div key={`side-${track.id}`} className="flex items-center justify-between gap-3  bg-white/3 px-3 py-1.5 text-sm">
-                        <span className="min-w-0 truncate text-ink-muted">{track.title || t("library.untitled")}</span>
-                        <div className="flex shrink-0 gap-1">
-                          {(["A", "B", null] as const).map((side) => (
-                            <button
-                              key={side ?? "none"}
-                              type="button"
-                              onClick={() => setTrackSide(selectedRelease.id, track.id, side)}
-                              className={`h-7 w-7  text-xs font-medium transition-colors ${
-                                (rt?.side ?? null) === side ? "bg-accent/80 text-ink" : "bg-white/5 text-ink-dim hover:bg-white/10"
-                              }`}
-                            >
-                              {side ?? "–"}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </section>
           </div>
         </main>

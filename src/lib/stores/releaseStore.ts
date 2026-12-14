@@ -5,7 +5,6 @@ import { createDebouncedStorage } from "./debouncedStorage";
 export interface ReleaseTrack {
   trackId: string;
   position: number;
-  side?: string | null;
 }
 
 export interface Release {
@@ -40,17 +39,16 @@ interface ReleaseState {
   addTrackToRelease: (
     releaseId: string,
     trackId: string,
-    options?: { side?: string; allowDuplicate?: boolean }
+    options?: { allowDuplicate?: boolean }
   ) => void;
   /** Bulk variant: one PATCH for the whole batch (see add-tracks server action). */
   addTracksToRelease: (
     releaseId: string,
     trackIds: string[],
-    options?: { side?: string; allowDuplicate?: boolean }
+    options?: { allowDuplicate?: boolean }
   ) => void;
   removeTrackFromRelease: (releaseId: string, trackId: string) => void;
   reorderReleaseTracks: (releaseId: string, trackIds: string[]) => void;
-  setTrackSide: (releaseId: string, trackId: string, side: string | null) => void;
   deleteRelease: (releaseId: string) => void;
   setSelectedReleaseId: (releaseId: string | null) => void;
   renameRelease: (releaseId: string, title: string) => void;
@@ -77,7 +75,6 @@ function persistReleaseDelete(releaseId: string) {
 function persistAddTrackToRelease(input: {
   releaseId: string;
   trackId: string;
-  side?: string;
   allowDuplicate?: boolean;
 }) {
   if (typeof window === "undefined") return;
@@ -88,7 +85,6 @@ function persistAddTrackToRelease(input: {
     body: JSON.stringify({
       action: "add-track",
       trackId: input.trackId,
-      side: input.side,
       allowDuplicate: input.allowDuplicate === true,
     }),
   })
@@ -108,7 +104,6 @@ function persistAddTrackToRelease(input: {
 function persistAddTracksToRelease(input: {
   releaseId: string;
   trackIds: string[];
-  side?: string;
   allowDuplicate?: boolean;
 }) {
   if (typeof window === "undefined") return;
@@ -119,7 +114,6 @@ function persistAddTracksToRelease(input: {
     body: JSON.stringify({
       action: "add-tracks",
       trackIds: input.trackIds,
-      side: input.side,
       allowDuplicate: input.allowDuplicate === true,
     }),
   })
@@ -220,12 +214,12 @@ export const useReleaseStore = create<ReleaseState>()(
             const nextPosition = release.tracks.length;
             return {
               ...release,
-              tracks: [...release.tracks, { trackId, position: nextPosition, side: options?.side ?? null }],
+              tracks: [...release.tracks, { trackId, position: nextPosition }],
             };
           }),
         }));
 
-        persistAddTrackToRelease({ releaseId, trackId, side: options?.side, allowDuplicate: options?.allowDuplicate });
+        persistAddTrackToRelease({ releaseId, trackId, allowDuplicate: options?.allowDuplicate });
       },
       addTracksToRelease: (releaseId, trackIds, options) => {
         const unique = [...new Set(trackIds)];
@@ -246,14 +240,13 @@ export const useReleaseStore = create<ReleaseState>()(
                 ...fresh.map((trackId, index) => ({
                   trackId,
                   position: base + index,
-                  side: options?.side ?? null,
                 })),
               ],
             };
           }),
         }));
 
-        persistAddTracksToRelease({ releaseId, trackIds: unique, side: options?.side, allowDuplicate: options?.allowDuplicate });
+        persistAddTracksToRelease({ releaseId, trackIds: unique, allowDuplicate: options?.allowDuplicate });
       },
       removeTrackFromRelease: (releaseId, trackId) => {
         set((state) => ({
@@ -286,24 +279,6 @@ export const useReleaseStore = create<ReleaseState>()(
         }));
 
         persistReorderReleaseTracks({ releaseId, trackIds });
-      },
-      setTrackSide: (releaseId, trackId, side) => {
-        set((state) => ({
-          releases: state.releases.map((release) => {
-            if (release.id !== releaseId) return release;
-            return {
-              ...release,
-              tracks: release.tracks.map((t) => (t.trackId === trackId ? { ...t, side } : t)),
-            };
-          }),
-        }));
-
-        if (typeof window === "undefined") return;
-        void fetch(`/api/releases/${releaseId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "set-side", trackId, side }),
-        }).catch((error) => console.error("[store] setTrackSide failed", error));
       },
       deleteRelease: (releaseId) => {
         set((state) => ({

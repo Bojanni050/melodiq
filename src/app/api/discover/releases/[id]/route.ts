@@ -43,7 +43,6 @@ export async function GET(
     .select({
       trackId: releaseTracks.trackId,
       position: releaseTracks.position,
-      side: releaseTracks.side,
       title: tracks.title,
       artistName: tracks.artistName,
       composerName: tracks.composerName,
@@ -80,7 +79,6 @@ export async function GET(
     lyrics: row.lyrics || null,
     lyricsTimestamps: row.lyricsTimestamps || null,
     prompt: row.prompt || null,
-    side: row.side,
   }));
 
   // Own cover, or a random cover among the release's tracks — the proxy

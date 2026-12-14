@@ -36,7 +36,6 @@ export async function GET() {
       releaseId: releaseTracks.releaseId,
       trackId: releaseTracks.trackId,
       position: releaseTracks.position,
-      side: releaseTracks.side,
       title: tracks.title,
       artistName: tracks.artistName,
       composerName: tracks.composerName,
@@ -82,7 +81,6 @@ export async function GET() {
         lyrics: row.lyrics || null,
         lyricsTimestamps: row.lyricsTimestamps || null,
         prompt: row.prompt || null,
-        side: row.side,
       }));
 
       const hasCover = !!release.s3KeyCover || releaseTrackRows.some((row) => !!row.s3KeyCover);

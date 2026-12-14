@@ -106,7 +106,6 @@ async function syncTrackReleaseStatus(
         releaseId: inserted[0].id,
         trackId: track.id,
         position: 0,
-        side: null,
       });
     }
     return;

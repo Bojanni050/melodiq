@@ -1,0 +1,1 @@
+ALTER TABLE "release_tracks" DROP COLUMN "side";

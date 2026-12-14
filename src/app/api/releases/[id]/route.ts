@@ -109,7 +109,6 @@ export async function PATCH(
 
     if (action === "add-track") {
       const trackId = typeof body?.trackId === "string" ? body.trackId : "";
-      const side = typeof body?.side === "string" && body.side.trim() ? body.side.trim().slice(0, 10) : null;
       const allowDuplicate = body?.allowDuplicate === true;
 
       if (!trackId) {
@@ -155,7 +154,6 @@ export async function PATCH(
         releaseId: id,
         trackId,
         position: nextPosition,
-        side,
       });
 
       await publishTracksForPublicRelease(auth.userId, [trackId], existing.isPublic);
@@ -179,7 +177,6 @@ export async function PATCH(
 
     if (action === "add-tracks") {
       const trackIds = normalizeTrackIds(body?.trackIds);
-      const side = typeof body?.side === "string" && body.side.trim() ? body.side.trim().slice(0, 10) : null;
       const allowDuplicate = body?.allowDuplicate === true;
 
       if (trackIds.length === 0) {
@@ -234,7 +231,6 @@ export async function PATCH(
           releaseId: id,
           trackId,
           position: base + index,
-          side,
         }))
       );
 
@@ -322,21 +318,6 @@ export async function PATCH(
       nextRows.push(...remainingRows);
 
       await normalizeReleaseOrder(id, nextRows);
-
-      return respondWithRelease(auth.userId, id);
-    }
-
-    if (action === "set-side") {
-      const trackId = typeof body?.trackId === "string" ? body.trackId : "";
-      const side = typeof body?.side === "string" && body.side.trim() ? body.side.trim().slice(0, 10) : null;
-      if (!trackId) {
-        return NextResponse.json({ error: "trackId is required" }, { status: 400 });
-      }
-
-      await db
-        .update(releaseTracks)
-        .set({ side })
-        .where(and(eq(releaseTracks.releaseId, id), eq(releaseTracks.trackId, trackId)));
 
       return respondWithRelease(auth.userId, id);
     }

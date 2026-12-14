@@ -525,7 +525,6 @@ export const releaseTracks = pgTable("release_tracks", {
   releaseId: uuid("release_id").notNull(),
   trackId: uuid("track_id").notNull(),
   position: integer("position").notNull(),
-  side: varchar("side", { length: 10 }), // "A" / "B" / null
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("release_tracks_release_idx").on(table.releaseId),

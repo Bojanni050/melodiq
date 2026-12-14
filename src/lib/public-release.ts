@@ -14,7 +14,6 @@ export interface PublicReleaseTrack {
   lyrics: string | null;
   lyricsTimestamps: string | null;
   prompt: string | null;
-  side: string | null;
 }
 
 export interface PublicReleaseSummary {
