@@ -114,6 +114,8 @@ export const UPLOAD_PROVIDER_MODELS: Record<string, { value: string; label: stri
     { value: "v4.5-all", label: "v4.5-all" },
     { value: "v5", label: "v5" },
     { value: "v5.5", label: "v5.5" },
+    { value: "v6.1", label: "v6.1" },
+    { value: "v6.1-wild", label: "v6.1-wild" },
     { value: "v6", label: "v6" },
     { value: "v6-mini", label: "v6-mini" },
     { value: "v6-wild", label: "v6-wild" },
@@ -152,9 +154,9 @@ export function mozartStopLabel(value: number, stops: readonly string[]): string
   return stops[index] ?? stops[2] ?? "";
 }
 
-/** True when a Suno model id is one of the v6 variants with extra options. */
+/** True when a Suno model id is one of the v6 family variants with extra options. */
 export function isSunoV6Model(model: string | null | undefined): boolean {
-  return model === "v6" || model === "v6-mini" || model === "v6-wild";
+  return model === "v6.1" || model === "v6.1-wild" || model === "v6" || model === "v6-mini" || model === "v6-wild";
 }
 
 export function isObjectRecord(value: unknown): value is Record<string, unknown> {

@@ -19,7 +19,7 @@
  * whenever a model is given.
  */
 
-const VERSIONS = ["v6", "v6-wild", "v6-mini"] as const;
+const VERSIONS = ["v6.1", "v6.1-wild", "v6", "v6-wild", "v6-mini"] as const;
 
 export type ApimartCoverVersion = (typeof VERSIONS)[number];
 

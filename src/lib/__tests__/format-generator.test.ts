@@ -29,6 +29,11 @@ describe("formatGenerator", () => {
     // track indistinguishable from a native one.
     expect(formatGenerator("apimart", "lyria-3")).toBe("Lyria 3");
     expect(formatGenerator("apimart", "suno-5.5")).toBe("Suno 5.5");
+    expect(formatGenerator("apimart", "v6.1")).toBe("Suno 6.1");
+    expect(formatGenerator("apimart", "v6.1-wild")).toBe("Suno 6.1 Wild");
+    expect(formatGenerator("apimart", "v6")).toBe("Suno 6");
+    expect(formatGenerator("apimart", "v6-wild")).toBe("Suno 6 Wild");
+    expect(formatGenerator("apimart", "v6-mini")).toBe("Suno 6 Mini");
   });
 
   it("does not credit the gateway for a passthrough model", () => {

@@ -77,6 +77,11 @@ const MODEL_LABEL: Record<string, Record<string, string>> = {
     lyria3: "Lyria 3",
     minimaxmusic2: "MiniMax 2",
     minimaxmusic26: "MiniMax 2.6",
+    v6: "Suno 6",
+    v61: "Suno 6.1",
+    v6wild: "Suno 6 Wild",
+    v61wild: "Suno 6.1 Wild",
+    v6mini: "Suno 6 Mini",
     suno5: "Suno 5",
     suno55: "Suno 5.5",
   },
@@ -117,6 +122,11 @@ const SELF_PROVIDERS = new Set([
  */
 const STANDALONE_MODEL: Record<string, Set<string>> = {
   "apimart/lyria3": new Set(["lyria3"]),
+  "apimart/v6": new Set(["v6"]),
+  "apimart/v61": new Set(["v61"]),
+  "apimart/v6wild": new Set(["v6wild"]),
+  "apimart/v61wild": new Set(["v61wild"]),
+  "apimart/v6mini": new Set(["v6mini"]),
   "apimart/suno5": new Set(["suno5"]),
   "apimart/suno55": new Set(["suno55"]),
   "apimart/minimaxmusic26": new Set(["minimaxmusic26"]),

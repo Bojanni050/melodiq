@@ -979,7 +979,7 @@ ${t("studio.yourChorusHere")}`}
 
             {/* V6 Options — only shown when a v6 model is selected */}
             {Object.keys(selectedProviders).some((k) => k === "apimart") &&
-              ["v6", "v6-wild", "v6-mini"].includes(selectedProviders["apimart"]) && (
+              ["v6.1", "v6.1-wild", "v6", "v6-wild", "v6-mini"].includes(selectedProviders["apimart"]) && (
               <>
                 <div className="my-3 h-px bg-white/10" />
                 <h5 className="text-xs font-semibold text-ink-dim uppercase tracking-wider mb-3">V6 Options</h5>

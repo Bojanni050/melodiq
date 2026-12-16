@@ -11,7 +11,7 @@ export interface InspirationTrack {
 export const MAX_INSPIRATION_TRACKS = 4;
 
 /** APIMart Suno models that support the /generations/inspo endpoint. */
-export const APIMART_V6_MODELS = ["v6", "v6-wild", "v6-mini"] as const;
+export const APIMART_V6_MODELS = ["v6.1", "v6.1-wild", "v6", "v6-wild", "v6-mini"] as const;
 
 export function isApimartV6Model(model: unknown): boolean {
   return typeof model === "string" && (APIMART_V6_MODELS as readonly string[]).includes(model);

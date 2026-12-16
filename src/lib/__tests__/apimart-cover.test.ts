@@ -102,7 +102,9 @@ describe("buildApimartCoverBody", () => {
 });
 
 describe("isApimartCoverVersion", () => {
-  it("accepts the three public v6 versions only", () => {
+  it("accepts the public v6 family versions only", () => {
+    expect(isApimartCoverVersion("v6.1")).toBe(true);
+    expect(isApimartCoverVersion("v6.1-wild")).toBe(true);
     expect(isApimartCoverVersion("v6")).toBe(true);
     expect(isApimartCoverVersion("v6-wild")).toBe(true);
     expect(isApimartCoverVersion("v6-mini")).toBe(true);
