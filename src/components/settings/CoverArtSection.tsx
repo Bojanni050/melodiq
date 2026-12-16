@@ -27,7 +27,7 @@ export default function CoverArtSection({
           onChange={(e) => onProviderChange(e.target.value)}
           className="select-field font-mono text-sm"
         >
-          <option value="cloudflare">Cloudflare Workers AI (Z-Image Turbo)</option>
+          <option value="cloudflare">Cloudflare Workers AI (FLUX.2 Klein 9B)</option>
         </select>
         <p className="text-xs text-ink-dim mt-1">Generates the actual cover image from the prompt an LLM writes.</p>
       </div>
@@ -50,7 +50,7 @@ export default function CoverArtSection({
           placeholder="Token with Workers AI access"
           className="input-field"
         />
-        <p className="text-xs text-ink-dim mt-1">Create a token with Workers AI access in the Cloudflare dashboard · model: pruna/z-image-turbo</p>
+        <p className="text-xs text-ink-dim mt-1">Create a token with Workers AI access in the Cloudflare dashboard · model: @cf/black-forest-labs/flux-2-klein-9b</p>
       </div>
     </ProviderAccordion>
   );

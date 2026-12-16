@@ -705,3 +705,9 @@ Vervolg op `walkthrough2.md` (die sluit af op 997 regels). Nieuwe entries komen 
 - Findings: regenerate cover gaf alleen "Request failed with status code 402" — de generieke axios-melding. Cloudflare's 402 op `/ai/run` betekent bij third-party modellen (zoals `pruna/z-image-turbo`) "Insufficient balance; add money to your gateway or use BYOK" (error 2021/2052): de gratis Workers AI-neurons gelden alleen voor Cloudflare's eigen `@cf/`-modellen, pruna loopt via AI Gateway Unified Billing met prepaid credits.
 - Conclusions: de echte oorzaak zit in de response-body die axios weggooit; die body moet in de error (en dus in de `api_logs`-rij) belanden zodat de Logs-pagina auth-, quota- en billingfouten kan onderscheiden. Geen gedragswijziging, alleen foutdetail.
 - Actions: `src/lib/providers/cover-art.ts` - `axios.post` in try/catch, error wordt `Cloudflare <status>: <response body of message>`. `npm run build` groen; validated.
+
+## 2026-12-16 wo (Cover-art model naar FLUX.2 Klein 9B)
+
+- Findings: na de 402 van pruna/z-image-turbo wilde Bo een Cloudflare-hosted model: `@cf/black-forest-labs/flux-2-klein-9b`. Cloudflare's eigen `@cf/`-modellen vallen onder de gratis Workers AI-neurons en gebruiken een ander endpoint dan de third-party unified API.
+- Conclusions: voor Cloudflare-hosted modellen is de pad-vorm `/ai/run/<model>` de gedocumenteerde route, met de model-inputs direct in de body (geen `model`/`input`-wrapper). De inputschema-docs noemen alleen `prompt`, dus geen width/height meesturen. Output is `{ result: { image: <base64> } }`; de bestaande parser dekt dat al (base64-tak).
+- Actions: `src/lib/providers/cover-art.ts` - `IMAGE_MODEL` naar `@cf/black-forest-labs/flux-2-klein-9b`, URL naar `/ai/run/${IMAGE_MODEL}`, body `{ prompt }`; `src/components/settings/CoverArtSection.tsx` - providerlabel en modelregel bijgewerkt; `src/lib/generate-cover.ts` - modelnaam in de log-request bijgewerkt. `npm run build` groen; validated.

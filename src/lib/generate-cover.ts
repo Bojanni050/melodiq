@@ -163,7 +163,7 @@ async function logCoverArtCall(entry: {
       type: "generation",
       provider: "cloudflare",
       endpoint: `cover-art/${entry.operation}`,
-      request: JSON.stringify({ model: "pruna/z-image-turbo", ...entry.request }),
+      request: JSON.stringify({ model: "@cf/black-forest-labs/flux-2-klein-9b", ...entry.request }),
       response: JSON.stringify(entry.response),
       statusCode: entry.statusCode,
       duration: Date.now() - entry.startedAt,

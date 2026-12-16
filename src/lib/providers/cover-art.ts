@@ -3,7 +3,11 @@ import { getSetting } from "@/lib/settings";
 import { generateImagePrompt } from "@/lib/providers/llm";
 
 const CLOUDFLARE_AI_RUN_BASE = "https://api.cloudflare.com/client/v4/accounts";
-const IMAGE_MODEL = "pruna/z-image-turbo";
+// Cloudflare-hosted model, so it is called through the path form
+// (/ai/run/<model>) instead of the AI Gateway unified endpoint that takes
+// "model" in the body. Its input schema only documents "prompt", so no size
+// fields are sent.
+const IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b";
 
 type CloudflareAiResponse = {
   state?: string;
@@ -58,14 +62,9 @@ async function generateCoverArtViaCloudflare({
   let generateRes: { data: CloudflareAiResponse };
   try {
     generateRes = await axios.post<CloudflareAiResponse>(
-      `${CLOUDFLARE_AI_RUN_BASE}/${accountId}/ai/run`,
+      `${CLOUDFLARE_AI_RUN_BASE}/${accountId}/ai/run/${IMAGE_MODEL}`,
       {
-        model: IMAGE_MODEL,
-        input: {
-          prompt: imagePrompt,
-          width: 1024,
-          height: 1024,
-        },
+        prompt: imagePrompt,
       },
       {
         headers: {
