@@ -37,7 +37,8 @@ const TRACKED_SETTINGS_KEYS = [
   "TRACKDNA_LLM_PROVIDER",
   "ADVANCED_LLM_PROVIDER",
   "LYRICIQ_LLM_PROVIDER",
-  "PIXAZO_API_KEY",
+  "CLOUDFLARE_ACCOUNT_ID",
+  "CLOUDFLARE_API_TOKEN",
   "IMAGE_GEN_PROVIDER",
   "TCL_ENGINE",
   "APP_URL",
@@ -198,7 +199,7 @@ export default function SettingsPage() {
           ...data,
           PROMPT_LLM_PROVIDER: data.PROMPT_LLM_PROVIDER || "openrouter",
           IMAGE_LLM_PROVIDER: data.IMAGE_LLM_PROVIDER || "openrouter",
-          IMAGE_GEN_PROVIDER: data.IMAGE_GEN_PROVIDER || "pixazo",
+          IMAGE_GEN_PROVIDER: data.IMAGE_GEN_PROVIDER || "cloudflare",
           LYRICS_LLM_PROVIDER: data.LYRICS_LLM_PROVIDER || "openrouter",
           TRACKDNA_LLM_PROVIDER: data.TRACKDNA_LLM_PROVIDER || "openrouter",
           ADVANCED_LLM_PROVIDER: data.ADVANCED_LLM_PROVIDER || "openrouter",
@@ -795,9 +796,9 @@ export default function SettingsPage() {
                   {activeProvidersTab === "images" && (
                     <div className="space-y-3">
                       <CoverArtSection
-                        value={values.PIXAZO_API_KEY ?? ""}
-                        onChange={(v) => updateField("PIXAZO_API_KEY", v)}
-                        providerValue={values.IMAGE_GEN_PROVIDER ?? "pixazo"}
+                        values={values}
+                        onFieldChange={updateField}
+                        providerValue={values.IMAGE_GEN_PROVIDER ?? "cloudflare"}
                         onProviderChange={(v) => updateField("IMAGE_GEN_PROVIDER", v)}
                       />
                     </div>

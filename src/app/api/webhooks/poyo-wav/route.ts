@@ -187,7 +187,7 @@ export async function POST(request: NextRequest) {
       statusCode: 200,
     });
 
-    // Fire cover art only if not already set (fallback for when Pixazo was down at generate time)
+    // Fire cover art only if not already set (fallback for when the image provider was down at generate time)
     if (!track.s3KeyCover) {
       generateAndSaveCoverArt({
         id: track.id!,

@@ -2,21 +2,16 @@ import axios from "axios";
 import { getSetting } from "@/lib/settings";
 import { generateImagePrompt } from "@/lib/providers/llm";
 
-const PIXAZO_GENERATE_URL = "https://gateway.pixazo.ai/flux-1-schnell/v1/getData";
-const POLL_INTERVAL_MS = 3000;
-const MAX_POLLS = 15;
+const CLOUDFLARE_AI_RUN_BASE = "https://api.cloudflare.com/client/v4/accounts";
+const IMAGE_MODEL = "pruna/z-image-turbo";
 
-type PixazoGenerateResponse = {
-  output?: string;
-  request_id?: string;
-};
-
-type PixazoStatusResponse = {
-  status?: string;
-  output?: {
-    media_url?: string[];
+type CloudflareAiResponse = {
+  state?: string;
+  result?: {
+    image?: string;
   };
-  error?: string;
+  success?: boolean;
+  errors?: Array<{ message?: string }>;
 };
 
 interface GenerateCoverArtArgs {
@@ -26,98 +21,80 @@ interface GenerateCoverArtArgs {
   lyrics?: string | null;
 }
 
-// Dispatches to the configured image-generation backend. Pixazo is the only
-// one implemented today, but this keeps the provider explicit and selectable
-// in Settings rather than hardcoded, so a second backend can slot in later
-// without touching every caller of generateCoverArt().
+// Dispatches to the configured image-generation backend. Cloudflare Workers AI
+// is the only one implemented today, but this keeps the provider explicit and
+// selectable in Settings rather than hardcoded, so a second backend can slot
+// in later without touching every caller of generateCoverArt().
 export async function generateCoverArt(args: GenerateCoverArtArgs): Promise<Buffer> {
-  const provider = (await getSetting("IMAGE_GEN_PROVIDER")) || process.env.IMAGE_GEN_PROVIDER || "pixazo";
+  const provider = (await getSetting("IMAGE_GEN_PROVIDER")) || process.env.IMAGE_GEN_PROVIDER || "cloudflare";
 
-  if (provider === "pixazo") {
-    return generateCoverArtViaPixazo(args);
+  // "pixazo" is a leftover value from the removed Pixazo backend; treat it as
+  // the default so an unmigrated settings row doesn't break cover generation.
+  if (provider === "cloudflare" || provider === "pixazo") {
+    return generateCoverArtViaCloudflare(args);
   }
 
   throw new Error(`Unknown image generation provider "${provider}". Check IMAGE_GEN_PROVIDER in Settings.`);
 }
 
-async function generateCoverArtViaPixazo({
+async function generateCoverArtViaCloudflare({
   prompt,
   title,
   instrumental,
   lyrics,
 }: GenerateCoverArtArgs): Promise<Buffer> {
-  const apiKey = (await getSetting("PIXAZO_API_KEY")) || process.env.PIXAZO_API_KEY || "";
+  const accountId = (await getSetting("CLOUDFLARE_ACCOUNT_ID")) || process.env.CLOUDFLARE_ACCOUNT_ID || "";
+  const apiToken = (await getSetting("CLOUDFLARE_API_TOKEN")) || process.env.CLOUDFLARE_API_TOKEN || "";
 
-  if (!apiKey) {
-    throw new Error("PIXAZO_API_KEY not configured");
+  if (!accountId) {
+    throw new Error("CLOUDFLARE_ACCOUNT_ID not configured");
+  }
+  if (!apiToken) {
+    throw new Error("CLOUDFLARE_API_TOKEN not configured");
   }
 
   const imagePrompt = await buildImagePrompt({ prompt, title, instrumental, lyrics });
 
-  const generateRes = await axios.post<PixazoGenerateResponse>(
-    PIXAZO_GENERATE_URL,
+  const generateRes = await axios.post<CloudflareAiResponse>(
+    `${CLOUDFLARE_AI_RUN_BASE}/${accountId}/ai/run`,
     {
-      prompt: imagePrompt,
-      width: 1024,
-      height: 1024,
-      num_steps: 4,
+      model: IMAGE_MODEL,
+      input: {
+        prompt: imagePrompt,
+        width: 1024,
+        height: 1024,
+      },
     },
     {
       headers: {
         "Content-Type": "application/json",
-        "Cache-Control": "no-cache",
-        "Ocp-Apim-Subscription-Key": apiKey,
+        Authorization: `Bearer ${apiToken}`,
       },
-      timeout: 60000,
+      timeout: 120000,
     }
   );
 
-  const directUrl = generateRes.data?.output;
-  if (directUrl) {
-    return await downloadImage(directUrl);
-  }
+  const image = generateRes.data?.result?.image;
 
-  const requestId = generateRes.data?.request_id;
-  if (!requestId) {
-    throw new Error(`Pixazo: unexpected response — ${JSON.stringify(generateRes.data)}`);
-  }
-
-  for (let i = 0; i < MAX_POLLS; i++) {
-    await sleep(POLL_INTERVAL_MS);
-
-    const statusRes = await axios.get<PixazoStatusResponse>(
-      `https://gateway.pixazo.ai/v2/requests/status/${requestId}`,
-      {
-        headers: { "Ocp-Apim-Subscription-Key": apiKey },
-        timeout: 10000,
-      }
+  if (!image) {
+    const errors = generateRes.data?.errors?.map((e) => e.message).filter(Boolean).join("; ");
+    throw new Error(
+      `Cloudflare: no image in response${errors ? ` — ${errors}` : ` — ${JSON.stringify(generateRes.data)}`}`
     );
-
-    const status = statusRes.data?.status;
-
-    if (status === "COMPLETED") {
-      const mediaUrl = statusRes.data?.output?.media_url?.[0];
-      if (!mediaUrl) throw new Error("Pixazo: COMPLETED but no media_url");
-      return await downloadImage(mediaUrl);
-    }
-
-    if (status === "FAILED" || status === "ERROR") {
-      throw new Error(`Pixazo ${status}: ${statusRes.data?.error ?? "unknown"}`);
-    }
-
-    console.log(`[cover-art] Pixazo status: ${status} (poll ${i + 1}/${MAX_POLLS})`);
   }
 
-  throw new Error("Pixazo: cover art timed out after 45 seconds");
+  // Z-Image Turbo returns a presigned URL; other Workers AI image models
+  // return the image itself as base64, so accept both.
+  if (/^https?:\/\//.test(image)) {
+    return await downloadImage(image);
+  }
+
+  return Buffer.from(image, "base64");
 }
 
 async function downloadImage(url: string): Promise<Buffer> {
   const res = await axios.get(url, { responseType: "arraybuffer", timeout: 30000 });
   return Buffer.from(res.data);
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function buildImagePrompt({

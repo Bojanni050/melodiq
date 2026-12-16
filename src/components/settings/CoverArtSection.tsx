@@ -4,41 +4,53 @@ import ProviderAccordion from "@/components/settings/ProviderAccordion";
 import type { ProviderStatus } from "@/components/settings/StatusBadge";
 
 export default function CoverArtSection({
-  value,
-  onChange,
+  values,
+  onFieldChange,
   providerValue,
   onProviderChange,
 }: {
-  value: string;
-  onChange: (value: string) => void;
+  values: Record<string, string>;
+  onFieldChange: (key: string, value: string) => void;
   providerValue: string;
   onProviderChange: (value: string) => void;
 }) {
-  const status: ProviderStatus = value ? "configured" : "not-configured";
+  const accountId = values.CLOUDFLARE_ACCOUNT_ID ?? "";
+  const apiToken = values.CLOUDFLARE_API_TOKEN ?? "";
+  const status: ProviderStatus = accountId && apiToken ? "configured" : "not-configured";
 
   return (
     <ProviderAccordion title="Cover Art" description="AI-generated cover art for tracks and releases" status={status}>
       <div>
         <label className="text-sm text-ink-dim mb-1 block">Image generation provider</label>
         <select
-          value={providerValue || "pixazo"}
+          value={providerValue || "cloudflare"}
           onChange={(e) => onProviderChange(e.target.value)}
           className="select-field font-mono text-sm"
         >
-          <option value="pixazo">Pixazo (Flux 1 Schnell)</option>
+          <option value="cloudflare">Cloudflare Workers AI (Z-Image Turbo)</option>
         </select>
         <p className="text-xs text-ink-dim mt-1">Generates the actual cover image from the prompt an LLM writes.</p>
       </div>
       <div>
-        <label className="text-sm text-ink-dim mb-1 block">Pixazo API Key</label>
+        <label className="text-sm text-ink-dim mb-1 block">Cloudflare Account ID</label>
         <input
-          type="password"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="Your Pixazo subscription key"
+          type="text"
+          value={accountId}
+          onChange={(e) => onFieldChange("CLOUDFLARE_ACCOUNT_ID", e.target.value)}
+          placeholder="Your Cloudflare account ID"
           className="input-field"
         />
-        <p className="text-xs text-ink-dim mt-1">Get your key at pixazo.ai · Flux 1 Schnell is free</p>
+      </div>
+      <div>
+        <label className="text-sm text-ink-dim mb-1 block">Cloudflare API Token</label>
+        <input
+          type="password"
+          value={apiToken}
+          onChange={(e) => onFieldChange("CLOUDFLARE_API_TOKEN", e.target.value)}
+          placeholder="Token with Workers AI access"
+          className="input-field"
+        />
+        <p className="text-xs text-ink-dim mt-1">Create a token with Workers AI access in the Cloudflare dashboard · model: pruna/z-image-turbo</p>
       </div>
     </ProviderAccordion>
   );
