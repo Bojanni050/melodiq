@@ -132,6 +132,13 @@ export function useTrackCardActions({
   async function handleRegenerateCover() {
     if (isRegeneratingCover) return;
     setIsRegeneratingCover(true);
+    // Toast instead of the menu label: the menu closes on click (and the card
+    // can refetch away), so "Regenerating cover..." in the item is rarely seen.
+    showToast({
+      tone: "info",
+      title: "Cover art wordt gegenereerd…",
+      message: "Dit kan tot twee minuten duren.",
+    });
     try {
       const res = await fetch(`/api/tracks/${track.id}`, {
         method: "PATCH",
@@ -143,7 +150,15 @@ export function useTrackCardActions({
         // Poll track until updatedAt is after requestedAt (cover replaced), max ~2 min
         const started = Date.now();
         const poll = async () => {
-          if (Date.now() - started > 120_000) { setIsRegeneratingCover(false); return; }
+          if (Date.now() - started > 120_000) {
+            setIsRegeneratingCover(false);
+            showToast({
+              tone: "error",
+              title: "Cover art niet bijgewerkt",
+              message: "De generatie duurde te lang of is mislukt. Check de Logs voor details.",
+            });
+            return;
+          }
           try {
             const r = await fetch(`/api/tracks/${track.id}`);
             if (r.ok) {
@@ -154,6 +169,7 @@ export function useTrackCardActions({
                 setCoverOverrideUrl(`/api/tracks/${track.id}/cover?t=${ts}`);
                 window.dispatchEvent(new CustomEvent("melodiq:cover-regenerated", { detail: { trackIds: [track.id], ts } }));
                 setIsRegeneratingCover(false);
+                showToast({ tone: "success", title: "Cover art bijgewerkt" });
                 return;
               }
             }
@@ -164,11 +180,23 @@ export function useTrackCardActions({
       } else if (res.ok) {
         setCoverOverrideUrl(`/api/tracks/${track.id}/cover?t=${Date.now()}`);
         setIsRegeneratingCover(false);
+        showToast({ tone: "success", title: "Cover art bijgewerkt" });
       } else {
+        const body = await res.json().catch(() => null);
         setIsRegeneratingCover(false);
+        showToast({
+          tone: "error",
+          title: "Cover art genereren mislukt",
+          message: body?.error ?? `HTTP ${res.status}`,
+        });
       }
-    } catch {
+    } catch (error) {
       setIsRegeneratingCover(false);
+      showToast({
+        tone: "error",
+        title: "Cover art genereren mislukt",
+        message: error instanceof Error ? error.message : "Probeer het opnieuw.",
+      });
     }
   }
 

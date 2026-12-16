@@ -5,8 +5,8 @@ import { generateImagePrompt } from "@/lib/providers/llm";
 const CLOUDFLARE_AI_RUN_BASE = "https://api.cloudflare.com/client/v4/accounts";
 // Cloudflare-hosted model, so it is called through the path form
 // (/ai/run/<model>) instead of the AI Gateway unified endpoint that takes
-// "model" in the body. Its input schema only documents "prompt", so no size
-// fields are sent.
+// "model" in the body. Its REST input is multipart/form-data and only
+// "prompt" is documented, so no size fields are sent.
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b";
 
 type CloudflareAiResponse = {
@@ -61,14 +61,18 @@ async function generateCoverArtViaCloudflare({
 
   let generateRes: { data: CloudflareAiResponse };
   try {
+    // This model's REST input is multipart/form-data (Cloudflare's schema
+    // rejects a JSON body with "required properties at '/' are 'multipart'").
+    // Axios serialises native FormData and sets the boundary itself, so no
+    // Content-Type header here.
+    const formData = new FormData();
+    formData.append("prompt", imagePrompt);
+
     generateRes = await axios.post<CloudflareAiResponse>(
       `${CLOUDFLARE_AI_RUN_BASE}/${accountId}/ai/run/${IMAGE_MODEL}`,
-      {
-        prompt: imagePrompt,
-      },
+      formData,
       {
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${apiToken}`,
         },
         timeout: 120000,
