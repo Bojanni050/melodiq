@@ -55,24 +55,35 @@ async function generateCoverArtViaCloudflare({
 
   const imagePrompt = await buildImagePrompt({ prompt, title, instrumental, lyrics });
 
-  const generateRes = await axios.post<CloudflareAiResponse>(
-    `${CLOUDFLARE_AI_RUN_BASE}/${accountId}/ai/run`,
-    {
-      model: IMAGE_MODEL,
-      input: {
-        prompt: imagePrompt,
-        width: 1024,
-        height: 1024,
+  let generateRes: { data: CloudflareAiResponse };
+  try {
+    generateRes = await axios.post<CloudflareAiResponse>(
+      `${CLOUDFLARE_AI_RUN_BASE}/${accountId}/ai/run`,
+      {
+        model: IMAGE_MODEL,
+        input: {
+          prompt: imagePrompt,
+          width: 1024,
+          height: 1024,
+        },
       },
-    },
-    {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiToken}`,
-      },
-      timeout: 120000,
-    }
-  );
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiToken}`,
+        },
+        timeout: 120000,
+      }
+    );
+  } catch (error: any) {
+    // axios' own message ("Request failed with status code 402") hides what
+    // Cloudflare actually said; keep the status and body so the Logs page
+    // shows the real cause (auth, quota, billing, ...).
+    const status = error?.response?.status;
+    const data = error?.response?.data;
+    const detail = data ? (typeof data === "string" ? data : JSON.stringify(data)) : error?.message;
+    throw new Error(`Cloudflare${status ? ` ${status}` : ""}: ${detail}`);
+  }
 
   const image = generateRes.data?.result?.image;
 
