@@ -117,6 +117,7 @@ function toPlayerTrack(track: GroupTrack): Track {
     duration: track.duration,
     lyrics: null,
     createdAt: track.createdAt ?? "",
+    completedAt: track.completedAt ?? null,
     error: track.error,
     coverUrl: track.hasCover ? `/api/tracks/${track.id}/cover` : null,
     s3KeyCover: null,
@@ -149,6 +150,7 @@ function groupTrackToTrackItem(track: GroupTrack): TrackItem {
     formatHd: null,
     duration: track.duration,
     createdAt: track.createdAt ?? "",
+    completedAt: track.completedAt ?? null,
     error: null,
     s3KeyHd: null,
     rating: track.rating,
@@ -237,6 +239,7 @@ export default function SmartArchivePage() {
     return {
       ...groupTrack,
       createdAt: groupTrack.createdAt ?? "",
+      completedAt: groupTrack.completedAt ?? null,
       prompt: groupTrack.prompt ?? "",
       // The API only returns snippets; the panel shows the full text where it
       // matters and the snippet is still useful in the prompt block.

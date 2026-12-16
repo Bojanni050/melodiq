@@ -27,6 +27,7 @@ type Track = {
   formatHd: string | null;
   duration: number | null;
   createdAt: string;
+  completedAt?: string | null;
   error: string | null;
   s3KeyHd: string | null;
   coverUrl: string | null;
@@ -117,6 +118,7 @@ export default function PlaylistsPage() {
       lyrics: selectedTrack.lyrics,
       lyricsTimestamps: selectedTrack.lyricsTimestamps,
       createdAt: selectedTrack.createdAt,
+      completedAt: selectedTrack.completedAt ?? null,
       error: selectedTrack.error,
       coverUrl: selectedTrack.coverUrl ?? null,
       s3KeyCover: selectedTrack.s3KeyCover ?? null,

@@ -204,6 +204,7 @@ export default function ReleasesPage() {
       lyrics: t.lyrics,
       lyricsTimestamps: t.lyricsTimestamps,
       createdAt: t.createdAt,
+      completedAt: t.completedAt ?? null,
       error: t.error,
       coverUrl: t.coverUrl ?? null,
       s3KeyCover: t.s3KeyCover ?? null,

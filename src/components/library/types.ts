@@ -14,6 +14,7 @@ export interface LibraryTrack {
   formatHd: string | null;
   duration: number | null;
   createdAt: string;
+  completedAt?: string | null;
   error: string | null;
   s3Key?: string | null;
   s3KeyHd: string | null;

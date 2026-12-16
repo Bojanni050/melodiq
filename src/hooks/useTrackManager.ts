@@ -21,6 +21,7 @@ export interface Track {
   formatHd: string | null;
   duration: number | null;
   createdAt: string;
+  completedAt?: string | null;
   error: string | null;
   s3KeyHd: string | null;
   coverUrl?: string | null;
@@ -151,6 +152,7 @@ export function useTrackManager() {
       lyricsTimestamps: track.lyricsTimestamps,
       hasLyricsTimestamps: track.hasLyricsTimestamps,
       createdAt: track.createdAt,
+      completedAt: track.completedAt ?? null,
       error: track.error,
       rating: track.rating ?? null,
       coverUrl: track.coverUrl ?? null,

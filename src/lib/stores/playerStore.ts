@@ -35,6 +35,8 @@ export interface Track {
   translatedLyrics?: string | null;
   translatedLanguage?: string | null;
   createdAt: string;
+  /** When the generation finished; Track Details derives "generated in X" from createdAt → completedAt. */
+  completedAt?: string | null;
   error: string | null;
   rating?: string | null;
   coverUrl?: string | null;
