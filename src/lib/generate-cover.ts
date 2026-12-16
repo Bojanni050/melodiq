@@ -3,6 +3,7 @@ import { releases, tracks, coverImages } from "@/db/schema";
 import { eq, and, isNotNull, isNull } from "drizzle-orm";
 import { generateCoverArt } from "@/lib/providers/cover-art";
 import { uploadToS3 } from "@/lib/s3";
+import { logApi } from "@/lib/logger";
 import sharp from "sharp";
 
 async function detectImageFormat(buffer: Buffer): Promise<string | null> {
@@ -144,6 +145,34 @@ async function insertGeneratedCoverIntoCoverImages(
   }
 }
 
+// Cover-art calls used to be invisible in the Logs page (console only). Log
+// them like the other generation providers so it is answerable whether a
+// generate/regenerate actually ran, whether it reused a cover, and what it
+// returned. Never throws: logging must not break the cover flow.
+async function logCoverArtCall(entry: {
+  userId: string;
+  operation: "generate" | "regenerate";
+  request: Record<string, unknown>;
+  response: Record<string, unknown>;
+  startedAt: number;
+  statusCode: number;
+}): Promise<void> {
+  try {
+    await logApi({
+      userId: entry.userId,
+      type: "generation",
+      provider: "cloudflare",
+      endpoint: `cover-art/${entry.operation}`,
+      request: JSON.stringify({ model: "pruna/z-image-turbo", ...entry.request }),
+      response: JSON.stringify(entry.response),
+      statusCode: entry.statusCode,
+      duration: Date.now() - entry.startedAt,
+    });
+  } catch (error: any) {
+    console.error(`[cover-art] failed to log call:`, error?.message ?? error);
+  }
+}
+
 /**
  * Genereert cover art voor een enkele track (Lyria, MiniMax, MusicGPT).
  * Hergebruikt een bestaande cover als dezelfde prompt al eerder gebruikt werd.
@@ -157,6 +186,10 @@ export async function generateAndSaveCoverArt(track: {
   instrumental: boolean;
   lyrics?: string | null;
 }, options?: { forceNew?: boolean }): Promise<void> {
+  const startedAt = Date.now();
+  const operation = options?.forceNew ? "regenerate" : "generate";
+  const request = { trackId: track.id, forceNew: options?.forceNew === true, prompt: track.prompt };
+
   try {
     // Zonder prompt is er niets om op te matchen: anders zouden alle uploads
     // zonder prompt dezelfde (eerst gevonden) cover hergebruiken.
@@ -179,6 +212,7 @@ export async function generateAndSaveCoverArt(track: {
         .where(eq(tracks.id, track.id));
 
       console.log(`[cover-art] reused existing cover for track ${track.id}`);
+      await logCoverArtCall({ userId: track.userId, operation, request, response: { status: "reused", s3KeyCover: existing.s3KeyCover }, startedAt, statusCode: 200 });
       return;
     }
 
@@ -202,11 +236,13 @@ export async function generateAndSaveCoverArt(track: {
       .where(eq(tracks.id, track.id));
 
     console.log(`[cover-art] generated new cover for track ${track.id}`);
+    await logCoverArtCall({ userId: track.userId, operation, request, response: { status: "done", s3KeyCover }, startedAt, statusCode: 200 });
 
     // Also insert into cover_images table so it appears in CoverManager
     await insertGeneratedCoverIntoCoverImages(track.userId, "track", track.id, imageBuffer);
   } catch (error: any) {
     console.warn(`[cover-art] failed for track ${track.id}:`, error?.message ?? error);
+    await logCoverArtCall({ userId: track.userId, operation, request, response: { status: "error", error: error?.message ?? String(error) }, startedAt, statusCode: 500 });
   }
 }
 
@@ -230,10 +266,14 @@ export async function generateAndSaveCoverArtForBatch(batch: {
   if (batch.tracks.length === 0) return;
 
   const primary = batch.tracks[0];
+  const startedAt = Date.now();
+  const operation = options?.forceNew ? "regenerate" : "generate";
+  const request = { trackIds: batch.tracks.map((t) => t.id), forceNew: options?.forceNew === true, prompt: primary.prompt };
 
   try {
     let s3KeyCover: string;
     let s3KeyCoverThumb: string;
+    let outcome: "reused" | "done" = "done";
 
     const existing = options?.forceNew
       ? null
@@ -245,6 +285,7 @@ export async function generateAndSaveCoverArtForBatch(batch: {
     if (existing?.s3KeyCover) {
       s3KeyCover = existing.s3KeyCover;
       s3KeyCoverThumb = existing.s3KeyCoverThumb ?? s3KeyCover.replace(/cover\.(webp|avif|jpg|png)$/, "cover_thumb.$1");
+      outcome = "reused";
       console.log(`[cover-art] reusing existing cover for batch of ${batch.tracks.length}`);
     } else {
       const imageBuffer = await generateCoverArt({
@@ -273,8 +314,11 @@ export async function generateAndSaveCoverArtForBatch(batch: {
           .where(eq(tracks.id, t.id))
       )
     );
+
+    await logCoverArtCall({ userId: primary.userId, operation, request, response: { status: outcome, s3KeyCover }, startedAt, statusCode: 200 });
   } catch (error: any) {
     console.warn(`[cover-art] batch failed:`, error?.message ?? error);
+    await logCoverArtCall({ userId: primary.userId, operation, request, response: { status: "error", error: error?.message ?? String(error) }, startedAt, statusCode: 500 });
   }
 }
 
@@ -294,6 +338,10 @@ export async function generateAndSaveReleaseCoverArt(release: {
   instrumental: boolean;
   lyrics?: string | null;
 }, options?: { forceNew?: boolean }): Promise<void> {
+  const startedAt = Date.now();
+  const operation = options?.forceNew ? "regenerate" : "generate";
+  const request = { releaseId: release.id, forceNew: options?.forceNew === true, prompt: inspirationTrack.prompt };
+
   try {
     const existingRelease = await db
       .select({ s3KeyCover: releases.s3KeyCover })
@@ -304,6 +352,7 @@ export async function generateAndSaveReleaseCoverArt(release: {
     if (!existingRelease[0]) return;
     if (existingRelease[0].s3KeyCover && !options?.forceNew) {
       // Already has a cover (user-uploaded or previously generated) — don't overwrite.
+      await logCoverArtCall({ userId: release.userId, operation, request, response: { status: "skipped", reason: "already has cover" }, startedAt, statusCode: 200 });
       return;
     }
 
@@ -317,10 +366,12 @@ export async function generateAndSaveReleaseCoverArt(release: {
 
     let s3KeyCover: string;
     let s3KeyCoverThumb: string;
+    let outcome: "reused" | "done" = "done";
 
     if (existingTrackCover?.s3KeyCover) {
       s3KeyCover = existingTrackCover.s3KeyCover;
       s3KeyCoverThumb = existingTrackCover.s3KeyCoverThumb ?? s3KeyCover.replace(/cover\.(webp|avif|jpg|png)$/, "cover_thumb.$1");
+      outcome = "reused";
       console.log(`[cover-art] reused existing cover for release ${release.id}`);
     } else {
       const imageBuffer = await generateCoverArt({
@@ -351,8 +402,11 @@ export async function generateAndSaveReleaseCoverArt(release: {
         updatedAt: new Date(),
       })
       .where(whereClause);
+
+    await logCoverArtCall({ userId: release.userId, operation, request, response: { status: outcome, s3KeyCover }, startedAt, statusCode: 200 });
   } catch (error: any) {
     console.warn(`[cover-art] failed for release ${release.id}:`, error?.message ?? error);
+    await logCoverArtCall({ userId: release.userId, operation, request, response: { status: "error", error: error?.message ?? String(error) }, startedAt, statusCode: 500 });
   }
 }
 
