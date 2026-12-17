@@ -250,29 +250,44 @@ export function useTrackManager() {
   // Paused while the tab/app is backgrounded (mobile screen off, app-switch)
   // so an idle background tab doesn't keep waking the device to poll the API
   // every few seconds. Catches up immediately on return to the foreground.
+  // The installed desktop PWA is the exception: it keeps polling at a slower
+  // rate so new/finished tracks are already there when the window regains focus.
   useEffect(() => {
     const interval = hasGenerating ? 5000 : hasDoneWithoutCover || hasDoneWithoutHd ? 8000 : 30000;
+    const isDesktopApp =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(display-mode: standalone)").matches &&
+      !(window as any).Capacitor?.isNativePlatform?.() &&
+      !/Android|Mobile/i.test(window.navigator.userAgent);
+    const backgroundInterval = 60000;
     let timer: ReturnType<typeof setInterval> | null = null;
+    let timerInterval: number | null = null;
 
-    const start = () => {
-      if (timer) return;
-      timer = setInterval(() => { fetchTracks(); }, interval);
+    const start = (delay: number) => {
+      if (timer && timerInterval === delay) return;
+      if (timer) clearInterval(timer);
+      timerInterval = delay;
+      timer = setInterval(() => { fetchTracks(); }, delay);
     };
     const stop = () => {
       if (!timer) return;
       clearInterval(timer);
       timer = null;
+      timerInterval = null;
     };
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         fetchTracks();
-        start();
+        start(interval);
+      } else if (isDesktopApp) {
+        start(backgroundInterval);
       } else {
         stop();
       }
     };
 
-    if (document.visibilityState === "visible") start();
+    if (document.visibilityState === "visible") start(interval);
+    else if (isDesktopApp) start(backgroundInterval);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
