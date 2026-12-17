@@ -8,7 +8,7 @@ describe("buildApimartCoverBody", () => {
       model: "suno",
       task_id: "task_source",
       audio_index: 1,
-      version: "v6",
+      version: "v6.1",
       tags: "jazz, slow",
     });
   });
@@ -97,7 +97,7 @@ describe("buildApimartCoverBody", () => {
   it("ignores a blank model id", () => {
     const body = buildApimartCoverBody({ taskId: "task_source", tags: "jazz", customModelId: "  " });
     expect(body).not.toHaveProperty("custom_model_id");
-    expect(body).toHaveProperty("version", "v6");
+    expect(body).toHaveProperty("version", "v6.1");
   });
 });
 

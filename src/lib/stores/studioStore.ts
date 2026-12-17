@@ -127,7 +127,7 @@ export const useStudioStore = create<StudioState>()(
       artistName: "",
       writerName: "",
       autoCreateWorkspaceFromGeneratedTitle: true,
-      selectedProviders: { apimart: "v6" },
+      selectedProviders: { apimart: "v6.1" },
       rememberProviderChoice: true,
       language: "English",
       customLanguage: "",
@@ -290,7 +290,7 @@ export const useStudioStore = create<StudioState>()(
           artistName: "",
           writerName: "",
           autoCreateWorkspaceFromGeneratedTitle: true,
-          selectedProviders: { apimart: "v6" },
+          selectedProviders: { apimart: "v6.1" },
           language: "English",
           customLanguage: "",
           instrumental: false,
@@ -326,13 +326,18 @@ export const useStudioStore = create<StudioState>()(
       // not a deliberate choice — it cannot be told apart from one — so it is
       // turned off once here. A stored "strong" was always an explicit choice
       // and stays.
-      version: 2,
+      // v3: APIMart's default model moved from v6 to v6.1. Stored "v6" was the
+      // old default, so switch it once, the same way as the DNA default above.
+      version: 3,
       migrate: (persistedState: any, version: number) => {
         if (!persistedState || typeof persistedState !== "object") {
           return persistedState as any;
         }
         const next = { ...persistedState, autoCreateWorkspaceFromGeneratedTitle: true };
         if (version < 2 && next.dnaInfluence === "subtle") next.dnaInfluence = "off";
+        if (version < 3 && next.selectedProviders?.apimart === "v6") {
+          next.selectedProviders = { ...next.selectedProviders, apimart: "v6.1" };
+        }
         return next;
       },
       partialize: (state) => {
@@ -351,7 +356,7 @@ export const useStudioStore = create<StudioState>()(
         if (!merged.selectedProviders) {
           merged.selectedProviders = merged.provider
             ? { [merged.provider]: merged.providerModel || "v5.5" }
-            : { apimart: "v6" };
+            : { apimart: "v6.1" };
         }
         // "Remember choice" unchecked — don't restore the last-used provider,
         // fall back to the form's default instead of the persisted value.
@@ -365,7 +370,7 @@ export const useStudioStore = create<StudioState>()(
         if (merged.selectedProviders?.minimax) {
           const rest = { ...merged.selectedProviders };
           delete rest.minimax;
-          merged.selectedProviders = Object.keys(rest).length > 0 ? rest : { apimart: "v6" };
+          merged.selectedProviders = Object.keys(rest).length > 0 ? rest : { apimart: "v6.1" };
         }
         if (merged.provider === "minimax") merged.provider = "apimart";
         // Ensure V6 defaults are present for existing persisted states

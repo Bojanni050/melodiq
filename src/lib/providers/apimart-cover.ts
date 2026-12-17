@@ -69,7 +69,7 @@ export function buildApimartCoverBody(params: ApimartCoverParams): Record<string
   // A custom model carries its own version, so `version` must not be sent
   // alongside it. Without one the request needs the version it should render
   // with, which is the only place the caller has a say in it.
-  if (!customModelId) body.version = params.version ?? "v6";
+  if (!customModelId) body.version = params.version ?? "v6.1";
 
   const lyrics = params.lyrics?.trim();
   if (lyrics) body.prompt = lyrics;

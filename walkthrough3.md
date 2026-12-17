@@ -729,3 +729,9 @@ Vervolg op `walkthrough2.md` (die sluit af op 997 regels). Nieuwe entries komen 
 - Findings: op de achtergrond stopte `useTrackManager` de polling volledig (`visibilitychange` → `stop()`), zodat nieuwe of afgeronde tracks pas zichtbaar werden bij terugkeer naar de app. Voor een gewone browser-tab of mobiel is dat gewenst (batterij/API-calls), maar in de geïnstalleerde desktop-PWA wil Bo juist wel blijven pollen.
 - Conclusions: alleen in de desktop-PWA (display-mode `standalone`, geen Capacitor-native app en geen mobiele userAgent) blijft de interval doorlopen terwijl het venster verborgen is, op een langzame 60 s. Bij zichtbaar worden wordt direct gefetcht en schakelt de timer terug naar het normale interval (5/8/30 s). De timerfunctie is uitgebreid met een delay-parameter zodat van interval gewisseld kan worden zonder dubbele timers.
 - Actions: `src/hooks/useTrackManager.ts` — `isDesktopApp`-detectie, `backgroundInterval = 60000`, `start(delay)`/`stop()` en `handleVisibility` aangepast; `npx tsc --noEmit` en `npm run build` groen; validated.
+
+## 2026-12-17 do (APIMart-standaardmodel naar v6.1)
+
+- Findings: APIMart stond op verschillende plekken nog standaard op `v6` (studio-store, fallbacks in de generatie- en coverpaden), terwijl v6.1 al bovenaan de modellenlijst stond.
+- Conclusions: overal de fallback/default naar `v6.1` gezet. Voor bestaande localStorage-state een store-migratie (versie 3) toegevoegd die een opgeslagen `"v6"` eenmalig naar `"v6.1"` zet; een bewuste keuze voor v6 is niet te onderscheiden van de oude default, net als eerder bij de DNA-default.
+- Actions: `src/lib/stores/studioStore.ts` — defaults, merge-fallbacks en migratie v3; `src/lib/services/generationService.ts` — twee fallbacks; `src/lib/providers/apimart-cover.ts` en `src/lib/style-cover.ts` — fallback; `src/lib/__tests__/apimart-cover.test.ts` bijgewerkt. Vitest (25 tests) en `npm run build` groen; validated.

@@ -69,7 +69,7 @@ export async function submitStyleCover(request: NextRequest, id: string) {
     ? body.version
     : isApimartCoverVersion(track.providerModel)
       ? track.providerModel
-      : "v6";
+      : "v6.1";
 
   // A cloned voice may sing the cover, but only one the caller owns and that
   // APIMart has finished building — same check the studio generation does.
