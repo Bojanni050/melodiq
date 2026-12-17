@@ -1,6 +1,7 @@
 import axios from "axios";
 import { getSetting } from "@/lib/settings";
 import { generateImagePrompt } from "@/lib/providers/llm";
+import { generateApimartImage } from "@/lib/providers/apimart-image";
 
 const CLOUDFLARE_AI_RUN_BASE = "https://api.cloudflare.com/client/v4/accounts";
 // Cloudflare-hosted model, so it is called through the path form
@@ -25,10 +26,9 @@ interface GenerateCoverArtArgs {
   lyrics?: string | null;
 }
 
-// Dispatches to the configured image-generation backend. Cloudflare Workers AI
-// is the only one implemented today, but this keeps the provider explicit and
-// selectable in Settings rather than hardcoded, so a second backend can slot
-// in later without touching every caller of generateCoverArt().
+// Dispatches to the configured image-generation backend: Cloudflare Workers AI
+// (default) or APIMart's Z-Image Turbo, which reuses the APIMART_API_KEY that
+// music generation already uses.
 export async function generateCoverArt(args: GenerateCoverArtArgs): Promise<Buffer> {
   const provider = (await getSetting("IMAGE_GEN_PROVIDER")) || process.env.IMAGE_GEN_PROVIDER || "cloudflare";
 
@@ -37,8 +37,21 @@ export async function generateCoverArt(args: GenerateCoverArtArgs): Promise<Buff
   if (provider === "cloudflare" || provider === "pixazo") {
     return generateCoverArtViaCloudflare(args);
   }
+  if (provider === "apimart") {
+    return generateCoverArtViaApimart(args);
+  }
 
   throw new Error(`Unknown image generation provider "${provider}". Check IMAGE_GEN_PROVIDER in Settings.`);
+}
+
+async function generateCoverArtViaApimart({
+  prompt,
+  title,
+  instrumental,
+  lyrics,
+}: GenerateCoverArtArgs): Promise<Buffer> {
+  const imagePrompt = await buildImagePrompt({ prompt, title, instrumental, lyrics });
+  return generateApimartImage(imagePrompt);
 }
 
 async function generateCoverArtViaCloudflare({
@@ -131,6 +144,11 @@ async function buildImagePrompt({
     // fallback if LLM fails
     visualSummary = prompt.replace(/[^\w\s,.-]/g, " ").slice(0, 150).trim();
   }
+
+  // APIMart's image models cap prompts at 800 characters; the fixed wrapper
+  // around the summary is ~300, so 500 leaves it room without cutting the
+  // "no text, no logos" tail.
+  visualSummary = visualSummary.slice(0, 500).trim();
 
   return (
     `Create an expressive, artsy album cover for a ${type} music track. ` +

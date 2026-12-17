@@ -26,13 +26,13 @@ export interface ApimartTaskStatus {
   rawResult?: unknown;
 }
 
-async function getApimartApiKey(): Promise<string> {
+export async function getApimartApiKey(): Promise<string> {
   const key = (await getSetting("APIMART_API_KEY")) || process.env.APIMART_API_KEY;
   if (!key) throw new Error("APIMART_API_KEY not configured");
   return key;
 }
 
-function mapApimartError(error: any): { message: string; statusCode?: number; duration: number } {
+export function mapApimartError(error: any): { message: string; statusCode?: number; duration: number } {
   const statusCode = error.response?.status;
   const data = error.response?.data;
   const message =
