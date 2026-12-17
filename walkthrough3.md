@@ -733,5 +733,5 @@ Vervolg op `walkthrough2.md` (die sluit af op 997 regels). Nieuwe entries komen 
 ## 2026-12-17 do (APIMart-standaardmodel naar v6.1)
 
 - Findings: APIMart stond op verschillende plekken nog standaard op `v6` (studio-store, fallbacks in de generatie- en coverpaden), terwijl v6.1 al bovenaan de modellenlijst stond.
-- Conclusions: overal de fallback/default naar `v6.1` gezet. Voor bestaande localStorage-state een store-migratie (versie 3) toegevoegd die een opgeslagen `"v6"` eenmalig naar `"v6.1"` zet; een bewuste keuze voor v6 is niet te onderscheiden van de oude default, net als eerder bij de DNA-default.
-- Actions: `src/lib/stores/studioStore.ts` — defaults, merge-fallbacks en migratie v3; `src/lib/services/generationService.ts` — twee fallbacks; `src/lib/providers/apimart-cover.ts` en `src/lib/style-cover.ts` — fallback; `src/lib/__tests__/apimart-cover.test.ts` bijgewerkt. Vitest (25 tests) en `npm run build` groen; validated.
+- Conclusions: overal de fallback/default naar `v6.1` gezet. Geen store-migratie voor bestaande localStorage-state: een opgeslagen `"v6"` blijft staan, want dat kan een bewuste keuze zijn; alleen nieuwe defaults en fallbacks gebruiken `v6.1`.
+- Actions: `src/lib/stores/studioStore.ts` — defaults en merge-fallbacks; `src/lib/services/generationService.ts` — twee fallbacks; `src/lib/providers/apimart-cover.ts` en `src/lib/style-cover.ts` — fallback; `src/lib/__tests__/apimart-cover.test.ts` bijgewerkt. Vitest (25 tests) en `npm run build` groen; validated.

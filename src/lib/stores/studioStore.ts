@@ -326,18 +326,13 @@ export const useStudioStore = create<StudioState>()(
       // not a deliberate choice — it cannot be told apart from one — so it is
       // turned off once here. A stored "strong" was always an explicit choice
       // and stays.
-      // v3: APIMart's default model moved from v6 to v6.1. Stored "v6" was the
-      // old default, so switch it once, the same way as the DNA default above.
-      version: 3,
+      version: 2,
       migrate: (persistedState: any, version: number) => {
         if (!persistedState || typeof persistedState !== "object") {
           return persistedState as any;
         }
         const next = { ...persistedState, autoCreateWorkspaceFromGeneratedTitle: true };
         if (version < 2 && next.dnaInfluence === "subtle") next.dnaInfluence = "off";
-        if (version < 3 && next.selectedProviders?.apimart === "v6") {
-          next.selectedProviders = { ...next.selectedProviders, apimart: "v6.1" };
-        }
         return next;
       },
       partialize: (state) => {
