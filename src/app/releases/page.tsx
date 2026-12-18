@@ -58,6 +58,7 @@ export default function ReleasesPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [pendingArtistApply, setPendingArtistApply] = useState<{ releaseId: string; artist: string; count: number } | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [query, setQuery] = useState("");
   const [tracksById, setTracksById] = useState<Map<string, TrackItem>>(new Map());
   const [sortBy, setSortBy] = useState<SortBy>("recent");
   const [editingTrack, setEditingTrack] = useState<TrackItem | null>(null);
@@ -95,10 +96,11 @@ export default function ReleasesPage() {
     return () => document.removeEventListener("click", handleClick);
   }, [gridMenuReleaseId]);
 
-  // Only needed for the list view (full track cards) — fetched lazily so
-  // switching to list never blocks the default grid view on it.
+  // Needed for the list view (full track cards) and for searching track titles
+  // in either view — fetched lazily so the default grid view stays instant.
+  const needsTrackItems = viewMode === "list" || query.trim().length > 0;
   useEffect(() => {
-    if (viewMode !== "list" || tracksById.size > 0) return;
+    if (!needsTrackItems || tracksById.size > 0) return;
     let active = true;
     (async () => {
       try {
@@ -114,7 +116,7 @@ export default function ReleasesPage() {
     return () => {
       active = false;
     };
-  }, [viewMode, tracksById.size]);
+  }, [needsTrackItems, tracksById.size]);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--right-panel-width", `${rightPanelWidth}px`);
@@ -155,8 +157,20 @@ export default function ReleasesPage() {
     viewMode === "list"
   );
 
+  const visibleReleases = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return releases;
+    return releases.filter((release) => {
+      if (release.title.toLowerCase().includes(q)) return true;
+      const releaseTracks = trackItemsByRelease.get(release.id) ?? [];
+      const artistLabel = release.artistName?.trim() || releaseTracks[0]?.artistName || "";
+      if (artistLabel.toLowerCase().includes(q)) return true;
+      return releaseTracks.some((track) => (track.title ?? "").toLowerCase().includes(q));
+    });
+  }, [releases, query, trackItemsByRelease]);
+
   const sortedReleases = useMemo(() => {
-    const sorted = [...releases];
+    const sorted = [...visibleReleases];
     if (sortBy === "title") {
       sorted.sort((a, b) => a.title.localeCompare(b.title));
     } else if (sortBy === "unpublished") {
@@ -169,7 +183,7 @@ export default function ReleasesPage() {
       sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
     return sorted;
-  }, [releases, sortBy]);
+  }, [visibleReleases, sortBy]);
 
   const releaseIdByTrackId = useMemo(() => {
     const map = new Map<string, string>();
@@ -400,6 +414,32 @@ export default function ReleasesPage() {
                   <div className="rounded-full border border-line bg-white/5 px-3 py-1 text-xs text-ink-muted">
                     {t("releases.countLabel", { count: releases.length })}
                   </div>
+                  <div className="relative">
+                    <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <circle cx="11" cy="11" r="7" strokeWidth={1.8} />
+                      <path strokeLinecap="round" strokeWidth={1.8} d="M20 20l-3.5-3.5" />
+                    </svg>
+                    <input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); }}
+                      placeholder={t("releases.searchReleases")}
+                      className="h-9 w-56 rounded-full border border-line bg-white/5 pl-9 pr-8 text-sm text-ink placeholder:text-ink-dim outline-none transition-colors focus:border-line/40 hover:bg-white/10"
+                      aria-label={t("releases.searchReleases")}
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        onClick={() => setQuery("")}
+                        className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-ink-dim transition-colors hover:bg-white/10 hover:text-ink"
+                        aria-label={t("common.cancel")}
+                      >
+                        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 6l12 12M18 6L6 18" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
                   <div className="flex items-center gap-0.5 rounded-full border border-line bg-white/5 p-0.5">
                     <button
                       type="button"
@@ -513,9 +553,13 @@ export default function ReleasesPage() {
                 <div className=" border border-dashed border-line bg-white/3 p-8 text-sm text-ink/55">
                   {t("releases.noReleasesYet")}
                 </div>
+              ) : visibleReleases.length === 0 ? (
+                <div className=" border border-dashed border-line bg-white/3 p-8 text-sm text-ink/55">
+                  {t("releases.noReleaseMatches")}
+                </div>
               ) : viewMode === "grid" ? (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                  {releases.map((release) => (
+                  {visibleReleases.map((release) => (
                     <article
                       key={release.id}
                       className="group overflow-hidden rounded-[26px] border border-line bg-surface shadow-[0_18px_60px_rgba(0,0,0,0.25)]"

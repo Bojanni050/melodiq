@@ -50,6 +50,7 @@ function DiscoverReleasesPageInner() {
 
   const [releases, setReleases] = useState<PublicReleaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("date");
 
@@ -92,7 +93,14 @@ function DiscoverReleasesPageInner() {
   }, [rightPanelWidth]);
 
   const displayedReleases = useMemo(() => {
-    const filtered = typeFilter === "all" ? releases : releases.filter((r) => r.type === typeFilter);
+    const needle = query.trim().toLowerCase();
+    const filtered = releases.filter((release) => {
+      if (typeFilter !== "all" && release.type !== typeFilter) return false;
+      if (!needle) return true;
+      if (release.title.toLowerCase().includes(needle)) return true;
+      if ((release.artistName ?? "").toLowerCase().includes(needle)) return true;
+      return release.tracks.some((track) => (track.title ?? "").toLowerCase().includes(needle));
+    });
     const sorted = [...filtered];
     if (sortOrder === "title") {
       sorted.sort((a, b) => a.title.localeCompare(b.title));
@@ -104,7 +112,7 @@ function DiscoverReleasesPageInner() {
       });
     }
     return sorted;
-  }, [releases, typeFilter, sortOrder]);
+  }, [releases, query, typeFilter, sortOrder]);
 
   // Each release's tracks, keyed by release id, plus a flat pool of every
   // track across every displayed release — the shared details panel and
@@ -296,6 +304,32 @@ function DiscoverReleasesPageInner() {
               {/* Filter / sort toolbar */}
               <div className="flex flex-wrap items-center justify-end gap-2 px-1 pb-2">
                 <div className="relative">
+                  <svg className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-dim" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <circle cx="11" cy="11" r="7" strokeWidth={1.8} />
+                    <path strokeLinecap="round" strokeWidth={1.8} d="M20 20l-3.5-3.5" />
+                  </svg>
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); }}
+                    placeholder="Search releases…"
+                    className="h-9 w-56 rounded-full border border-line bg-white/5 pl-9 pr-8 text-sm text-ink placeholder:text-ink-dim outline-none transition-colors focus:border-line/40 hover:bg-white/10"
+                    aria-label="Search releases"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => setQuery("")}
+                      className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-ink-dim transition-colors hover:bg-white/10 hover:text-ink"
+                      aria-label="Clear search"
+                    >
+                      <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 6l12 12M18 6L6 18" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
                   <select
                     value={typeFilter}
                     onChange={(e) => setTypeFilter(e.target.value as TypeFilter)}
@@ -471,8 +505,10 @@ function DiscoverReleasesPageInner() {
                     );
                   })}
                 </div>
-              ) : (
+              ) : releases.length === 0 ? (
                 <p className="text-sm text-ink-dim px-1">No published releases yet.</p>
+              ) : (
+                <p className="text-sm text-ink-dim px-1">No matching releases.</p>
               )}
             </section>
           </div>
