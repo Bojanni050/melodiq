@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import DiscoverTrackOptionsMenu from "@/components/discover/DiscoverTrackOptionsMenu";
+import PublicAlbumCard from "@/components/discover/PublicAlbumCard";
 import TrackDetail, { type TrackDetailTrack } from "@/components/TrackDetail";
+import { type PublicAlbumSummary } from "@/lib/public-release";
 import ResizablePanel from "@/components/studio/ResizablePanel";
 import { formatDuration } from "@/lib/track-utils";
 import { stripVariantSuffix } from "@/lib/track-title";
@@ -71,6 +73,8 @@ export default function DiscoverPage() {
   const [published, setPublished] = useState<PublicTrack[]>([]);
   const [trending, setTrending] = useState<PublicTrack[]>([]);
   const [publishedPlaylists, setPublishedPlaylists] = useState<PublicPlaylist[]>([]);
+  const [publishedAlbums, setPublishedAlbums] = useState<PublicAlbumSummary[]>([]);
+  const [albumsLoading, setAlbumsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [myTracks, setMyTracks] = useState<MyTrack[]>([]);
   const [myTracksLoading, setMyTracksLoading] = useState(true);
@@ -149,6 +153,26 @@ export default function DiscoverPage() {
       }
     }
     fetchPlaylists();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function fetchAlbums() {
+      try {
+        const res = await fetch("/api/discover/albums", { cache: "no-store" });
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          setPublishedAlbums(Array.isArray(data.albums) ? data.albums : []);
+        }
+      } finally {
+        if (active) setAlbumsLoading(false);
+      }
+    }
+    fetchAlbums();
     return () => {
       active = false;
     };
@@ -705,6 +729,37 @@ export default function DiscoverPage() {
                   </div>
                 </section>
               )}
+
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-base font-semibold">{t("discover.publishedAlbums")}</h2>
+                  <Link href="/discover/releases?type=album" className="text-xs text-ink-dim hover:text-ink-muted transition-colors">
+                    {t("discover.viewAll")}
+                  </Link>
+                </div>
+                {albumsLoading ? (
+                  <p className="text-sm text-ink-dim">{t("albums.loading")}</p>
+                ) : publishedAlbums.length > 0 ? (
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,300px))] gap-3">
+                    {publishedAlbums.map((album) => (
+                      <PublicAlbumCard
+                        key={album.id}
+                        album={album}
+                        labels={{
+                          albumBadge: t("discover.albumBadge"),
+                          unknownArtist: t("releases.unknownArtist"),
+                          play: (title) => t("discover.play", { title }),
+                          pause: (title) => t("discover.pause", { title }),
+                          trackCount: (count) =>
+                            `${count} ${count === 1 ? t("releases.track") : t("releases.tracks")}`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-ink-dim">{t("discover.noPublishedAlbumsYet")}</p>
+                )}
+              </section>
 
               <section className="space-y-3">
                 <h2 className="text-base font-semibold">{t("discover.publishedTracks")}</h2>

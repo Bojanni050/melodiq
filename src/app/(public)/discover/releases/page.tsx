@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import { useAuthStatus } from "@/hooks/useAuthStatus";
@@ -48,10 +49,15 @@ function DiscoverReleasesPageInner() {
   const { checked: authChecked, isLoggedIn } = useAuthStatus();
   const backTarget = useSmartBack({ href: "/discover", label: "Back to Discover" });
 
+  const searchParams = useSearchParams();
+
   const [releases, setReleases] = useState<PublicReleaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(() => {
+    const type = searchParams.get("type");
+    return type === "single" || type === "ep" || type === "album" ? type : "all";
+  });
   const [sortOrder, setSortOrder] = useState<SortOrder>("date");
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);

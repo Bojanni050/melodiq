@@ -5,6 +5,8 @@ import Link from "next/link";
 import Sidebar from "@/components/Sidebar";
 import ArtistLink from "@/components/artist/ArtistLink";
 import JumpToCurrentTrackButton from "@/components/tracks/JumpToCurrentTrackButton";
+import PublicAlbumCard from "@/components/discover/PublicAlbumCard";
+import type { PublicAlbumSummary } from "@/lib/public-release";
 import { usePlayerStore, useSidebarStore } from "@/lib/store";
 import { formatDuration } from "@/lib/track-utils";
 import { withCdn } from "@/lib/cdn-client";
@@ -25,6 +27,8 @@ interface PublicTrack {
 
 export default function ExplorePage() {
   const [published, setPublished] = useState<PublicTrack[]>([]);
+  const [publishedAlbums, setPublishedAlbums] = useState<PublicAlbumSummary[]>([]);
+  const [albumsLoading, setAlbumsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const globalIsPlaying = usePlayerStore((s) => s.isPlaying);
@@ -48,6 +52,26 @@ export default function ExplorePage() {
       setLoading(false);
     }
     fetchFeed();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function fetchAlbums() {
+      try {
+        const res = await fetch("/api/discover/albums", { cache: "no-store" });
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          setPublishedAlbums(Array.isArray(data.albums) ? data.albums : []);
+        }
+      } finally {
+        if (active) setAlbumsLoading(false);
+      }
+    }
+    fetchAlbums();
     return () => {
       active = false;
     };
@@ -98,12 +122,41 @@ export default function ExplorePage() {
         style={{ marginLeft: !isDesktop ? 0 : sidebarCollapsed ? "var(--sidebar-collapsed)" : isQHD ? "var(--sidebar-width-qhd)" : "var(--sidebar-width)" }}
       >
         <div className="mb-8">
-          <h1 className="text-3xl font-bold sm:text-4xl">Published Tracks</h1>
+          <h1 className="text-3xl font-bold sm:text-4xl">Explore</h1>
           <p className="mt-2 text-ink-dim">
-            Discover songs made with MelodIQ. Browse published tracks and follow the artists behind them.
+            Discover published songs and albums made with MelodIQ. Browse the tracks and follow the artists behind them.
           </p>
         </div>
 
+        <section className="mb-10">
+          <h2 className="mb-4 text-xl font-semibold">Published Albums</h2>
+          {albumsLoading ? (
+            <p className="text-sm text-ink-dim">Loading albums...</p>
+          ) : publishedAlbums.length === 0 ? (
+            <div className="flex min-h-[120px] items-center justify-center border border-dashed border-line bg-white/[0.02] text-center">
+              <p className="text-ink-dim">No published albums yet.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,300px))] gap-3">
+              {publishedAlbums.map((album) => (
+                <PublicAlbumCard
+                  key={album.id}
+                  album={album}
+                  labels={{
+                    albumBadge: "Album",
+                    unknownArtist: "Unknown Artist",
+                    play: (title) => `Play ${title}`,
+                    pause: (title) => `Pause ${title}`,
+                    trackCount: (count) => `${count} ${count === 1 ? "track" : "tracks"}`,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section>
+        <h2 className="mb-4 text-xl font-semibold">Published Tracks</h2>
         {loading ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,300px))] gap-3">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -186,6 +239,7 @@ export default function ExplorePage() {
             })}
           </div>
         )}
+        </section>
 
         {showJumpToCurrentTrack && (
           <div className="pointer-events-none sticky bottom-24 z-40 flex justify-end">

@@ -27,6 +27,17 @@ export interface PublicReleaseSummary {
   tracks: PublicReleaseTrack[];
 }
 
+export interface PublicAlbumSummary {
+  id: string;
+  title: string;
+  artistName: string;
+  publishedAt: string | null;
+  coverUrl: string | null;
+  trackCount: number;
+  /** Published track ids, used to reflect whether this album is currently playing. */
+  trackIds: string[];
+}
+
 export function publicReleaseTrackCoverSrc(track: PublicReleaseTrack): string | null {
   const url = track.coverUrl;
   if (url && (url.startsWith("http") || url.startsWith("/"))) return url;
