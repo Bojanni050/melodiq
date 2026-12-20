@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import GenerateButton from "@/components/studio/GenerateButton";
 import VoiceCloneToggle from "@/components/studio/VoiceCloneToggle";
@@ -13,6 +13,7 @@ import DnaInfluenceControl from "@/components/DnaInfluenceControl";
 import { useStudioStore } from "@/lib/store";
 import { useUserStore } from "@/lib/stores/userStore";
 import { supportsInspiration, MAX_INSPIRATION_TRACKS } from "@/lib/inspiration";
+import { startCoverFromFile } from "@/lib/cover-from-file";
 import { useT } from "@/hooks/useT";
 
 export default memo(function StudioForm({
@@ -21,12 +22,15 @@ export default memo(function StudioForm({
   onGenerate,
   onOptimize,
   onGenerateTitle,
+  onCoverStarted,
 }: {
   credits: ProviderCredits;
   isGenerating: boolean;
   onGenerate: () => void;
   onOptimize: () => void;
   onGenerateTitle: (lyrics: string) => Promise<string | null>;
+  /** Called once a file cover has been submitted (two takes are generating). */
+  onCoverStarted?: () => void;
 }) {
   const t = useT();
   const router = useRouter();
@@ -116,6 +120,12 @@ export default memo(function StudioForm({
   const [inspoError, setInspoError] = useState<string | null>(null);
   const [lyricsExpanded, setLyricsExpanded] = useState(false);
   const [lyricsSaved, setLyricsSaved] = useState(false);
+  const [referenceTab, setReferenceTab] = useState<"inspiration" | "coverFile">("inspiration");
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverDragActive, setCoverDragActive] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const [coverStarting, setCoverStarting] = useState(false);
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!lyricsExpanded) return;
@@ -186,9 +196,79 @@ export default memo(function StudioForm({
     Object.keys(selectedProviders).length > 0 &&
     !!songIdea.trim();
 
+  // The cover-from-file tab swaps the generation target: no provider choice —
+  // uploadCover is always Suno — and the form fields below steer the cover.
+  const coverMode = referenceTab === "coverFile";
+  const coverInstrumental = coverMode && !lyrics.trim();
+  const canGenerateCover = coverMode && !!coverFile && !!songIdea.trim();
+
   // A persona (cloned voice) needs lyrics: APIMart rejects persona_id without
   // them, so an empty lyrics field means "pick lyrics or go instrumental".
   const personaActive = !instrumental && !!selectedProviders.apimart && usePersonaVoice;
+
+  /** 8-minute source ceiling and 200 MB guard rail, mirrored from the route. */
+  const MAX_COVER_SECONDS = 480;
+  const MAX_COVER_BYTES = 200 * 1024 * 1024;
+
+  function pickCoverFile(picked: File | null) {
+    setCoverError(null);
+    if (!picked) {
+      setCoverFile(null);
+      return;
+    }
+    if (picked.size > MAX_COVER_BYTES) {
+      setCoverError(t("studio.coverFileTooLarge"));
+      return;
+    }
+    // Duration probe: APIMart rejects sources over 8 minutes, so catch it
+    // before uploading. If the browser cannot tell, the server still checks.
+    const url = URL.createObjectURL(picked);
+    const probe = new Audio();
+    probe.preload = "metadata";
+    const cleanup = () => {
+      probe.removeAttribute("src");
+      URL.revokeObjectURL(url);
+    };
+    probe.onloadedmetadata = () => {
+      const duration = Number.isFinite(probe.duration) ? probe.duration : 0;
+      cleanup();
+      if (duration > MAX_COVER_SECONDS) setCoverError(t("studio.coverFileTooLong"));
+      else setCoverFile(picked);
+    };
+    probe.onerror = () => {
+      cleanup();
+      setCoverFile(picked);
+    };
+    probe.src = url;
+  }
+
+  async function handleCoverSubmit() {
+    if (!coverFile || !songIdea.trim()) return;
+    setCoverStarting(true);
+    setCoverError(null);
+    const result = await startCoverFromFile({
+      file: coverFile,
+      tags: songIdea,
+      lyrics,
+      title,
+      vocalGender,
+      negativeTags,
+      styleInfluence,
+      weirdness,
+      audioWeight,
+      artistName,
+      writerName,
+      usePersonaVoice,
+      useDnaModel,
+    });
+    setCoverStarting(false);
+    if (result.ok) {
+      setCoverFile(null);
+      onCoverStarted?.();
+    } else {
+      setCoverError(result.error ?? "Could not start the cover");
+    }
+  }
 
   async function handleOptimize() {
     if (!songIdea) return;
@@ -345,17 +425,46 @@ export default memo(function StudioForm({
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pb-4 pr-1">
 
-      <ProviderModelSection
-        credits={credits}
-        selectedProviders={selectedProviders}
-        rememberProviderChoice={rememberProviderChoice}
-        setProvider={setProvider}
-        setProviderModel={setProviderModel}
-        setRememberProviderChoice={setRememberProviderChoice}
-      />
+      {coverMode && (
+        <p className="text-xs text-ink-dim italic">{t("studio.coverFileProviderHint")}</p>
+      )}
+      <div className={coverMode ? "opacity-40 pointer-events-none select-none" : ""} aria-disabled={coverMode}>
+        <ProviderModelSection
+          credits={credits}
+          selectedProviders={selectedProviders}
+          rememberProviderChoice={rememberProviderChoice}
+          setProvider={setProvider}
+          setProviderModel={setProviderModel}
+          setRememberProviderChoice={setRememberProviderChoice}
+        />
+      </div>
 
-      {/* Inspiration Section (APIMart v6 / PoYo v6 audio references - display only) */}
+      {/* Reference Section — tabbed: inspiration tracks or an uploaded file.
+          The cover tab reuses the form fields below for APIMart uploadCover. */}
       <section className="section-card">
+        <div className="flex items-center gap-1 mb-3 border border-line bg-white/5 p-1 w-fit">
+          <button
+            type="button"
+            onClick={() => setReferenceTab("inspiration")}
+            className={`px-3 py-1.5 text-sm font-medium transition ${
+              referenceTab === "inspiration" ? "bg-accent text-ink" : "text-ink/65 hover:bg-white/10 hover:text-ink"
+            }`}
+          >
+            {t("studio.inspirationHeading")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setReferenceTab("coverFile")}
+            className={`px-3 py-1.5 text-sm font-medium transition ${
+              referenceTab === "coverFile" ? "bg-accent text-ink" : "text-ink/65 hover:bg-white/10 hover:text-ink"
+            }`}
+          >
+            {t("studio.coverFromFile")}
+          </button>
+        </div>
+
+        {referenceTab === "inspiration" && (
+          <>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-semibold text-ink-muted">{t("studio.inspirationHeading")}</h3>
           <div className="flex items-center gap-2">
@@ -470,6 +579,69 @@ export default memo(function StudioForm({
             <p className="text-[10px] text-ink-dim mt-1">{t("studio.inspirationAudioWeightHint")}</p>
           </div>
         )}
+          </>
+        )}
+
+        {referenceTab === "coverFile" && (
+          <>
+            <p className="text-xs text-ink-dim italic mb-3">{t("studio.coverFileTabHint")}</p>
+
+            {coverFile && (
+              <div className="flex items-center gap-3 border border-line bg-white/[0.03] p-2 mb-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center bg-white/8 text-ink-dim">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                  </svg>
+                </div>
+                <span className="min-w-0 flex-1 truncate text-sm text-ink/85">{coverFile.name}</span>
+                <span className="shrink-0 text-[10px] font-mono text-ink-dim">
+                  {(coverFile.size / (1024 * 1024)).toFixed(1)} MB
+                </span>
+                <button
+                  type="button"
+                  onClick={() => pickCoverFile(null)}
+                  className="shrink-0 rounded p-1 text-ink-dim transition-colors hover:bg-white/10 hover:text-ink"
+                  title={t("studio.coverFileRemove")}
+                  aria-label={t("studio.coverFileRemove")}
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            )}
+
+            <div
+              onDrop={(event) => {
+                event.preventDefault();
+                setCoverDragActive(false);
+                pickCoverFile(event.dataTransfer.files?.[0] ?? null);
+              }}
+              onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+                setCoverDragActive(true);
+              }}
+              onDragLeave={() => setCoverDragActive(false)}
+              onClick={() => coverFileInputRef.current?.click()}
+              className={`border-2 border-dashed px-4 py-3 text-center transition-colors cursor-pointer ${
+                coverDragActive ? "border-accent/80 bg-accent/10" : "border-line-strong bg-white/[0.02]"
+              }`}
+            >
+              <p className="text-xs text-ink-dim">{t("studio.coverFileDropHint")}</p>
+            </div>
+            <input
+              ref={coverFileInputRef}
+              type="file"
+              accept=".mp3,.wav,.flac,.ogg,.m4a,audio/*"
+              className="hidden"
+              onChange={(e) => {
+                pickCoverFile(e.target.files?.[0] ?? null);
+                e.target.value = "";
+              }}
+            />
+          </>
+        )}
       </section>
 
       {/* Lyrics Section */}
@@ -478,8 +650,8 @@ export default memo(function StudioForm({
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-ink-muted">{t("studio.lyrics")}</h3>
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${instrumental ? "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30" : "bg-accent/20 text-accent border border-accent/30"}`}>
-              {instrumental ? t("studio.instrumentalBadge") : t("studio.vocalBadge")}
+            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${coverInstrumental ? "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30" : "bg-accent/20 text-accent border border-accent/30"}`}>
+              {coverInstrumental ? t("studio.instrumentalBadge") : t("studio.vocalBadge")}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -487,10 +659,12 @@ export default memo(function StudioForm({
               type="button"
               role="switch"
               aria-checked={instrumental}
+              disabled={coverMode}
               onClick={() => setInstrumental(!instrumental)}
               className={`relative w-12 h-6 rounded-full transition-colors ${
                 instrumental ? "bg-amber-500/20" : "bg-emerald-500/20"
-              }`}
+              } ${coverMode ? "opacity-40 cursor-not-allowed" : ""}`}
+              title={coverMode ? t("studio.coverFileTabHint") : undefined}
             >
               <span className="sr-only">{t("studio.instrumentalToggleSr")}</span>
               <span
@@ -509,7 +683,7 @@ export default memo(function StudioForm({
             {t("studio.heartMulaLyricsHintPrefix")} <span className="text-ink-dim font-mono">[Verse]</span>, <span className="text-ink-dim font-mono">[Chorus]</span>, <span className="text-ink-dim font-mono">[Bridge]</span>{t("studio.heartMulaLyricsHintSuffix")} <span className="text-ink-dim font-mono">[intro-short]</span>, <span className="text-ink-dim font-mono">[inst-medium]</span>, <span className="text-ink-dim font-mono">[outro-short]</span>.
           </p>
         )}
-        {(!instrumental || isHeartMulaSelected) && (
+        {(!instrumental || isHeartMulaSelected || coverMode) && (
           <>
             <div className="relative">
               <textarea
@@ -637,7 +811,7 @@ ${t("studio.yourChorusHere")}`}
           </>
         )}
 
-        {instrumental && !isHeartMulaSelected && (
+        {!coverMode && instrumental && !isHeartMulaSelected && (
           <p className="text-sm text-ink-dim italic">
             🎵 <span className="text-ink-dim">{t("studio.instrumentalModeLabel")}</span> {t("studio.instrumentalModeHint")}
           </p>
@@ -886,8 +1060,10 @@ ${t("studio.yourChorusHere")}`}
           </>
         )}
 
-        {/* APIMart Sliders — only for APIMart provider */}
-        {Object.keys(selectedProviders).length > 0 && Object.keys(selectedProviders)[0] === "apimart" && (
+        {/* APIMart Sliders — only for APIMart provider. In cover-from-file mode
+            uploadCover is Suno too, and it accepts all of these fields, so the
+            block shows regardless of the (paused) provider choice. */}
+        {(coverMode || (Object.keys(selectedProviders).length > 0 && Object.keys(selectedProviders)[0] === "apimart")) && (
           <>
             <div className="my-4 h-px bg-white/10" />
 
@@ -978,8 +1154,9 @@ ${t("studio.yourChorusHere")}`}
 
 
             {/* V6 Options — only shown when a v6 model is selected */}
-            {Object.keys(selectedProviders).some((k) => k === "apimart") &&
-              ["v6.1", "v6.1-wild", "v6", "v6-wild", "v6-mini"].includes(selectedProviders["apimart"]) && (
+            {coverMode ||
+              (Object.keys(selectedProviders).some((k) => k === "apimart") &&
+                ["v6.1", "v6.1-wild", "v6", "v6-wild", "v6-mini"].includes(selectedProviders["apimart"]) && (
               <>
                 <div className="my-3 h-px bg-white/10" />
                 <h5 className="text-xs font-semibold text-ink-dim uppercase tracking-wider mb-3">V6 Options</h5>
@@ -1052,13 +1229,13 @@ ${t("studio.yourChorusHere")}`}
                   </div>
                 </div>
               </>
-            )}
+            ))}
           </>
         )}
 
       </section>
 
-      {!instrumental && (
+      {(!instrumental || coverMode) && (
         <section className="section-card">
           <h3 className="text-sm font-semibold text-ink-muted mb-3">{t("studio.vocalGenderHeading")}</h3>
           <div className="flex  overflow-hidden border border-line">
@@ -1091,13 +1268,15 @@ ${t("studio.yourChorusHere")}`}
       {/* Voice / model — sits with the vocal controls, not in the provider
           sliders, so picking one is part of the normal form. A saved voice
           needs lyrics, so it hides itself on an instrumental; a DNA model also
-          works instrumentally, which is why the section stays. */}
-      {selectedProviders.apimart && (
+          works instrumentally, which is why the section stays. In cover-from-file
+          mode the singer also applies (uploadCover takes persona_id or a DNA
+          custom_model_id), so the section shows regardless of provider. */}
+      {(selectedProviders.apimart || coverMode) && (
         <section className="section-card">
           <h3 className="text-sm font-semibold text-ink-muted mb-3">{t("studio.voiceHeading")}</h3>
           <VoiceCloneToggle
-            instrumental={instrumental}
-            inspirationActive={inspirationEnabled && inspiration.length > 0 && inspoV6Ready}
+            instrumental={coverMode ? false : instrumental}
+            inspirationActive={referenceTab === "inspiration" && inspirationEnabled && inspiration.length > 0 && inspoV6Ready}
           />
         </section>
       )}
@@ -1105,7 +1284,7 @@ ${t("studio.yourChorusHere")}`}
       <TitleSection
         title={title}
         setTitle={setTitle}
-        instrumental={instrumental}
+        instrumental={coverMode ? coverInstrumental : instrumental}
         lyrics={lyrics}
         generatingTitle={generatingTitle}
         onGenerateTitle={handleGenerateTitle}
@@ -1158,9 +1337,13 @@ ${t("studio.yourChorusHere")}`}
 
       {/* Generate Button */}
       <div className="sticky bottom-0 z-10 space-y-2  border border-line bg-surface/95 p-3 backdrop-blur-sm">
-        <label className="flex items-start gap-2.5 text-sm text-ink-muted">
+        <label
+          className={`flex items-start gap-2.5 text-sm text-ink-muted ${coverMode ? "opacity-40" : ""}`}
+          title={coverMode ? t("studio.coverFileWorkspaceHint") : undefined}
+        >
           <input
             type="checkbox"
+            disabled={coverMode}
             checked={autoCreateWorkspaceFromGeneratedTitle}
             onChange={(e) => setAutoCreateWorkspaceFromGeneratedTitle(e.target.checked)}
             className="mt-0.5 h-4 w-4 rounded border-line/30 bg-white/5 text-accent focus:ring-accent/40"
@@ -1176,6 +1359,12 @@ ${t("studio.yourChorusHere")}`}
               setShowStyleTooLongConfirm(true);
               return;
             }
+            if (coverMode) {
+              // Empty lyrics is a deliberate instrumental cover here, so the
+              // empty-lyrics and vocal-gender confirms do not apply.
+              void handleCoverSubmit();
+              return;
+            }
             if (!instrumental && !lyrics.trim()) {
               setShowEmptyLyricsConfirm(true);
               return;
@@ -1186,20 +1375,28 @@ ${t("studio.yourChorusHere")}`}
               onGenerate();
             }
           }}
-          loading={isGenerating}
-          disabled={!canGenerate}
-          label={t("studio.generateTrackButton")}
+          loading={isGenerating || coverStarting}
+          disabled={coverMode ? !canGenerateCover : !canGenerate}
+          label={coverMode ? t("studio.coverGenerateButton") : t("studio.generateTrackButton")}
           loadingLabel={t("studio.generating")}
           className="w-full py-3 text-sm tracking-wide"
         />
 
         {/* Validation hint when button is disabled */}
-        {!canGenerate && (
-          <p className="text-center text-sm text-red-400/60">
-            {Object.keys(selectedProviders).length === 0
-              ? t("studio.selectProviderHint")
-              : t("studio.describeStyleHint")}
-          </p>
+        {coverMode ? (
+          (coverError || !canGenerateCover) && (
+            <p className={`text-center text-sm ${coverError ? "text-red-400" : "text-red-400/60"}`}>
+              {coverError || t("studio.coverGenerateHint")}
+            </p>
+          )
+        ) : (
+          !canGenerate && (
+            <p className="text-center text-sm text-red-400/60">
+              {Object.keys(selectedProviders).length === 0
+                ? t("studio.selectProviderHint")
+                : t("studio.describeStyleHint")}
+            </p>
+          )
         )}
       </div>
     </div>

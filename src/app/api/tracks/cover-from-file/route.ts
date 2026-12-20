@@ -76,6 +76,13 @@ export async function POST(request: NextRequest) {
   });
   if (singer.response) return singer.response;
 
+  // Sliders arrive as 0–1 floats (the Studio form converts); clamp defensively
+  // so a raw percentage can never silently pin a weight at the 1 ceiling.
+  const weight = (key: string) => {
+    const raw = Number(form.get(key));
+    return Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : undefined;
+  };
+
   const buffer = Buffer.from(await file.arrayBuffer());
   const format = detectAudioFormatFromBuffer(buffer);
   if (!format) {
@@ -124,7 +131,11 @@ export async function POST(request: NextRequest) {
       instrumental: coverInstrumental,
       personaId: singer.personaId,
       customModelId: singer.dnaModelId,
+      negativeTags: str("negativeTags") || undefined,
       vocalGender: str("vocalGender") === "female" ? "Female" : str("vocalGender") === "male" ? "Male" : undefined,
+      styleWeight: weight("styleWeight"),
+      weirdness: weight("weirdness"),
+      audioWeight: weight("audioWeight"),
     });
 
     const workspace = await ensureDefaultWorkspaceForUser(userId);
@@ -136,6 +147,9 @@ export async function POST(request: NextRequest) {
         prompt: tags,
         lyrics: lyrics ?? null,
         instrumental: coverInstrumental,
+        artistName: str("artistName") || undefined,
+        composerName: null,
+        writerName: str("writerName") || undefined,
         ownVoice: coverInstrumental ? null : Boolean(singer.personaId || singer.dnaModelId),
         voiceId: coverInstrumental ? null : singer.voiceId ?? null,
         voiceName: coverInstrumental ? null : singer.voiceName ?? null,
@@ -162,6 +176,10 @@ export async function POST(request: NextRequest) {
         personaId: singer.personaId,
         dnaModelId: singer.dnaModelRowId,
         lyrics: lyrics ? `${lyrics.length} chars` : null,
+        negativeTags: str("negativeTags") || null,
+        styleWeight: weight("styleWeight"),
+        weirdness: weight("weirdness"),
+        audioWeight: weight("audioWeight"),
       }),
       response: JSON.stringify({ status: "generating", taskId: result.taskId }),
       statusCode: 200,

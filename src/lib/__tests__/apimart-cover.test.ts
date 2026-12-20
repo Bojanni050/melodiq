@@ -182,4 +182,16 @@ describe("buildApimartUploadCoverBody", () => {
     expect(body).not.toHaveProperty("version");
     expect(body).not.toHaveProperty("persona_id");
   });
+
+  it("forwards negative tags and drops blank ones", () => {
+    const body = buildApimartUploadCoverBody({
+      audioUrl: "https://s3.example.com/cover/source.mp3",
+      tags: "jazz",
+      negativeTags: "  heavy drums  ",
+    });
+    expect(body).toHaveProperty("negative_tags", "heavy drums");
+    expect(
+      buildApimartUploadCoverBody({ audioUrl: "https://x.mp3", tags: "jazz", negativeTags: "   " })
+    ).not.toHaveProperty("negative_tags");
+  });
 });

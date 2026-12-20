@@ -112,6 +112,9 @@ export function buildApimartUploadCoverBody(
   if (personaId && !customModelId) body.persona_id = personaId;
   if (customModelId) body.custom_model_id = customModelId;
 
+  const negativeTags = params.negativeTags?.trim();
+  if (negativeTags) body.negative_tags = negativeTags;
+
   if (params.vocalGender === "Male" || params.vocalGender === "Female") {
     body.vocal_gender = params.vocalGender;
   }

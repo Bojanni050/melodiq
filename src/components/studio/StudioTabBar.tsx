@@ -1,7 +1,6 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
 import { useT } from "@/hooks/useT";
 
 const SEGMENTED_BUTTON_BASE = " px-3 py-1.5 text-sm font-medium transition";
@@ -11,11 +10,9 @@ const SEGMENTED_BUTTON_INACTIVE = "text-ink/65 hover:bg-white/10 hover:text-ink"
 interface StudioTabBarProps {
   activeTab: "workspaces" | "recent";
   onTabChange: (tab: "workspaces" | "recent") => void;
-  /** Right-aligned slot next to the tabs (e.g. the file-cover entry point). */
-  action?: ReactNode;
 }
 
-export default function StudioTabBar({ activeTab, onTabChange, action }: StudioTabBarProps) {
+export default function StudioTabBar({ activeTab, onTabChange }: StudioTabBarProps) {
   const t = useT();
   return (
     <div className="flex items-center gap-1 mb-3">
@@ -41,7 +38,6 @@ export default function StudioTabBar({ activeTab, onTabChange, action }: StudioT
           {t("nav.workspaces")}
         </button>
       </div>
-      {action && <div className="ml-auto">{action}</div>}
     </div>
   );
 }
