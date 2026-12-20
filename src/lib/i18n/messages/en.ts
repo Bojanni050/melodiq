@@ -379,6 +379,7 @@ const en = {
     subfoldersSuffix: " • {count} subfolders",
     selectOrCreateWorkspaceHint: "Select or create a workspace above to pin its tracks here.",
     recentTracks: "Recent Tracks",
+    coverFromFile: "Cover from file",
     resizeDetailsPanel: "Resize details panel",
     resizeFormColumn: "Resize form column",
     closeNotification: "Close notification",

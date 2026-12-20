@@ -3,7 +3,7 @@ import { getSetting } from "@/lib/settings";
 import { buildApimartInspoBody } from "@/lib/providers/apimart-inspo";
 import { buildApimartDownloadBody } from "@/lib/providers/apimart-download";
 import { buildApimartPersonaBody } from "@/lib/providers/apimart-persona";
-import { buildApimartCoverBody, type ApimartCoverParams } from "@/lib/providers/apimart-cover";
+import { buildApimartCoverBody, buildApimartUploadCoverBody, type ApimartCoverParams, type ApimartUploadCoverParams } from "@/lib/providers/apimart-cover";
 import { buildApimartGenerationBody, type ApimartGenerationParams } from "@/lib/providers/apimart-generation-body";
 
 export type { ApimartGenerationParams };
@@ -225,6 +225,46 @@ export async function createApimartCover(params: ApimartCoverParams): Promise<{ 
     }
 
     console.log(`[apimart] style cover submitted — source=${params.taskId} taskId=${taskId}`);
+    return { taskId };
+  } catch (error: any) {
+    if (error.response) throw mapApimartError(error);
+    throw error;
+  }
+}
+
+/**
+ * Starts a Style Cover from a raw audio URL (`uploadCover`).
+ *
+ * The coverSong endpoint can only re-sing a generation APIMart itself made,
+ * because it references the source by task id. uploadCover drops that
+ * requirement: it fetches any public audio file and covers it, which is how
+ * uploads and other providers (Mureka, MusicGPT, Tempolor, …) get covered —
+ * MelodIQ presigns its own S3 copy for a week so APIMart can download it.
+ *
+ * Same async contract as every APIMart generation: the returned `task_id` is
+ * polled through the normal track sync and yields two takes.
+ */
+export async function createApimartUploadCover(
+  params: ApimartUploadCoverParams
+): Promise<{ taskId: string }> {
+  const apiKey = await getApimartApiKey();
+  const body = buildApimartUploadCoverBody(params);
+
+  try {
+    const response = await axios.post(`${APIMART_BASE_URL}/generations/uploadCover`, body, {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      timeout: 30000,
+    });
+
+    const taskId = response.data?.data?.[0]?.task_id;
+    if (!taskId) {
+      throw new Error(`APIMart returned no task_id for uploadCover. Response: ${JSON.stringify(response.data)}`);
+    }
+
+    console.log(`[apimart] upload cover submitted — taskId=${taskId}`);
     return { taskId };
   } catch (error: any) {
     if (error.response) throw mapApimartError(error);

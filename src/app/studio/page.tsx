@@ -10,6 +10,7 @@ import TrackEditPanel from "@/components/tracks/TrackEditPanel";
 import ResizablePanel from "@/components/studio/ResizablePanel";
 import NoticeBar from "@/components/studio/NoticeBar";
 import StudioTabBar from "@/components/studio/StudioTabBar";
+import CoverFromFileDialog from "@/components/tracks/CoverFromFileDialog";
 import WorkspacePanel from "@/components/studio/WorkspacePanel";
 import RecentTracksPanel from "@/components/studio/RecentTracksPanel";
 import ReuseConfirmDialog from "@/components/library/ReuseConfirmDialog";
@@ -51,6 +52,7 @@ export default function StudioPage() {
   const isDesktop = useSidebarStore((s) => s.isDesktop);
   const { tracks, tracksRef, fetchTracks, handleDeleteTrack, handleTitleUpdate, handleTrackUpdate } = useTrackManager();
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
+  const [showCoverFromFile, setShowCoverFromFile] = useState(false);
 
   const workspaceView = useWorkspaceView(tracks);
   const { setStudioTab } = workspaceView;
@@ -248,7 +250,20 @@ export default function StudioPage() {
               {/* Track list column */}
               <div className="w-full xl:flex-1 xl:min-w-[280px] self-start xl:sticky xl:top-4 min-h-[400px] xl:h-[calc(100vh-var(--player-height)-var(--non-admin-header-height,0px)-32px)]">
                 <div className="flex flex-col h-full min-h-0">
-                  <StudioTabBar activeTab={workspaceView.studioTab} onTabChange={workspaceView.setStudioTab} />
+                  <StudioTabBar
+                  activeTab={workspaceView.studioTab}
+                  onTabChange={workspaceView.setStudioTab}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setShowCoverFromFile(true)}
+                      className="h-8 rounded-full border border-line bg-white/5 px-3 text-xs font-medium text-ink-muted transition hover:bg-white/10 hover:text-ink"
+                      title={t("studio.coverFromFile")}
+                    >
+                      {t("studio.coverFromFile")}
+                    </button>
+                  }
+                />
 
                   {workspaceView.studioTab === "workspaces" && (
                     <WorkspacePanel
@@ -356,6 +371,12 @@ export default function StudioPage() {
           }}
         />
       )}
+
+      <CoverFromFileDialog
+        isOpen={showCoverFromFile}
+        onClose={() => setShowCoverFromFile(false)}
+        onStarted={fetchTracks}
+      />
     </div>
   );
 }

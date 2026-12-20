@@ -1,26 +1,39 @@
 /**
- * Where "Cover this track" may appear.
+ * Whether "Cover this track" should be offered for a track.
  *
- * APIMart's coverSong endpoint takes no audio file: it references the source
- * generation by `task_id` + `audio_index`. Only a track APIMart produced still
- * has that task id (stored in `jobId`), so uploads and every other provider are
- * out — no amount of local audio makes up for the missing task reference.
+ * Covers run at APIMart, but that says nothing about who generated the track.
+ * An APIMart generation is covered through `coverSong`, which references the
+ * source by its task id — so the track's own S3 copy does not matter there.
+ * Everything else (uploads, Mureka, MusicGPT, Tempolor, …) goes through
+ * `uploadCover`, which fetches the audio from our presigned S3 copy and
+ * therefore only needs the audio to actually exist in our storage.
  *
- * `jobId` is `task_xxx` for the first take and `task_xxx:1` for the second, so
- * the prefix check decides, not the exact shape.
+ * Instrumental sources are fine on the uploadCover path (`instrumental: true`),
+ * but not on the coverSong path — there the backend writes new lyrics over a
+ * vocal-less source, which is not a cover.
  */
 export interface CoverCandidate {
   status: string;
-  provider: string;
+  provider?: string | null;
   jobId?: string | null;
+  s3Key?: string | null;
+  s3KeyHd?: string | null;
+  s3KeyMp3?: string | null;
+  s3KeyOgg?: string | null;
   instrumental?: boolean | null;
 }
 
 export function canCoverTrack(track: CoverCandidate): boolean {
   if (track.status !== "done") return false;
-  if (track.provider !== "apimart") return false;
-  // The cover endpoint has no instrumental flag: a source without vocals would
-  // come back with fresh auto-written lyrics, which is not a cover of it.
-  if (track.instrumental) return false;
-  return Boolean(track.jobId?.startsWith("task_"));
+
+  const hasS3Audio = Boolean(track.s3Key || track.s3KeyMp3 || track.s3KeyHd || track.s3KeyOgg);
+  const isApimartTask = track.provider === "apimart" && track.jobId?.startsWith("task_");
+
+  // A vocal APIMart generation goes through coverSong, which references the
+  // source by task id — our own copy of the audio is irrelevant there.
+  if (isApimartTask && !track.instrumental) return true;
+
+  // Everything else (non-APIMart tracks, instrumental sources) is covered via
+  // uploadCover, and that fetches the file from our own storage.
+  return hasS3Audio;
 }

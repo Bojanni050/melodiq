@@ -14,22 +14,45 @@ describe("canCoverTrack", () => {
     ).toBe(true);
   });
 
-  it("refuses other providers even when they have audio", () => {
+  it("allows other providers when the audio lives in our S3", () => {
     for (const provider of ["poyo", "mureka", "upload", "musicgpt"]) {
-      expect(canCoverTrack({ status: "done", provider, jobId: "task_abc123" })).toBe(false);
+      expect(
+        canCoverTrack({ status: "done", provider, jobId: "task_abc123", s3Key: "tracks/x/audio.mp3" })
+      ).toBe(true);
     }
   });
 
-  it("refuses an APIMart track whose task id is missing or foreign", () => {
+  it("allows any of the four audio keys to satisfy the storage requirement", () => {
+    for (const key of ["s3Key", "s3KeyHd", "s3KeyMp3", "s3KeyOgg"] as const) {
+      expect(canCoverTrack({ status: "done", provider: "upload", [key]: "tracks/x/audio.mp3" })).toBe(true);
+    }
+  });
+
+  it("refuses any provider without audio in our S3", () => {
+    expect(
+      canCoverTrack({ status: "done", provider: "upload", s3Key: null })
+    ).toBe(false);
+  });
+
+  it("refuses an APIMart track with no task id and no audio in storage", () => {
     expect(canCoverTrack({ status: "done", provider: "apimart", jobId: null })).toBe(false);
     expect(canCoverTrack({ status: "done", provider: "apimart" })).toBe(false);
     expect(canCoverTrack({ status: "done", provider: "apimart", jobId: "req_123" })).toBe(false);
   });
 
-  it("refuses instrumental sources", () => {
+  it("only offers instrumental APIMart tracks when the audio is in our S3", () => {
     expect(
       canCoverTrack({ status: "done", provider: "apimart", jobId: "task_abc123", instrumental: true })
     ).toBe(false);
+    expect(
+      canCoverTrack({
+        status: "done",
+        provider: "apimart",
+        jobId: "task_abc123",
+        instrumental: true,
+        s3Key: "tracks/x/audio.mp3",
+      })
+    ).toBe(true);
   });
 
   it("refuses tracks that are not finished yet", () => {

@@ -382,6 +382,7 @@ const nl: typeof en = {
     subfoldersSuffix: " • {count} submappen",
     selectOrCreateWorkspaceHint: "Selecteer of maak hierboven een werkruimte om tracks hier vast te zetten.",
     recentTracks: "Recente Tracks",
+    coverFromFile: "Cover vanuit bestand",
     resizeDetailsPanel: "Detailspaneel formaat wijzigen",
     resizeFormColumn: "Formulierkolom formaat wijzigen",
     closeNotification: "Melding sluiten",
