@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { tracks } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { generateAndSaveCoverArt, generateAndSaveCoverArtForBatch } from "@/lib/generate-cover";
 import { detectAndSaveLanguageIfMissing } from "@/lib/language-detect";
 
@@ -156,33 +156,76 @@ type CoverArtTrackInput = {
   lyrics?: string;
 };
 
-/** Fire-and-forget: generate + save cover art for a single track. */
-export function spawnCoverArtAsync(track: CoverArtTrackInput, tag: string) {
-  generateAndSaveCoverArt({
-    id: track.id,
-    userId: track.userId,
-    title: track.title ?? null,
-    prompt: track.prompt,
-    instrumental: track.instrumental,
-    lyrics: track.lyrics,
-  }).catch((err) => console.error(`[generate] cover art failed (${tag})`, err));
+/** Wacht 30s na dispatch zodat snelle generatie-errors geen cover meer kosten. */
+export const COVER_ART_DELAY_MS = 30_000;
+
+/**
+ * Track-ids waarvan de generatie na de wachttijd niet gefaald/verwijderd is.
+ * Alleen "failed" of een gevulde error sluit een track uit; "pending",
+ * "generating" en "done" mogen een cover krijgen.
+ */
+async function getCoverArtEligibleTrackIds(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: tracks.id, status: tracks.status, error: tracks.error })
+    .from(tracks)
+    .where(inArray(tracks.id, ids));
+  return new Set(
+    rows
+      .filter((row) => row.status !== "failed" && !row.error)
+      .map((row) => row.id)
+  );
 }
 
-/** Fire-and-forget: generate + save cover art for a batch of tracks. */
+function scheduleCoverArt(run: () => Promise<void>, tag: string, label?: string) {
+  const what = label ? `cover art ${label}` : "cover art";
+  setTimeout(() => {
+    void run().catch((err) => console.error(`[generate] ${what} failed (${tag})`, err));
+  }, COVER_ART_DELAY_MS);
+}
+
+/** Fire-and-forget: generate + save cover art for a single track na 30s. */
+export function spawnCoverArtAsync(track: CoverArtTrackInput, tag: string) {
+  scheduleCoverArt(async () => {
+    const eligible = await getCoverArtEligibleTrackIds([track.id]);
+    if (!eligible.has(track.id)) {
+      console.log(`[cover-art] skipped for track ${track.id} (${tag}): generation failed or track removed`);
+      return;
+    }
+    await generateAndSaveCoverArt({
+      id: track.id,
+      userId: track.userId,
+      title: track.title ?? null,
+      prompt: track.prompt,
+      instrumental: track.instrumental,
+      lyrics: track.lyrics,
+    });
+  }, tag);
+}
+
+/** Fire-and-forget: generate + save cover art for a batch of tracks na 30s. */
 export function spawnCoverArtBatchAsync(
   trackList: CoverArtTrackInput[],
   resolvedTitle: string | null | undefined,
   tag: string
 ) {
-  generateAndSaveCoverArtForBatch({
-    tracks: trackList.map((t) => ({
-      id: t.id,
-      userId: t.userId,
-      prompt: t.prompt,
-      title: resolvedTitle ?? null,
-      instrumental: t.instrumental,
-    })),
-  }).catch((err) => console.error(`[generate] cover art batch failed (${tag})`, err));
+  scheduleCoverArt(async () => {
+    const eligible = await getCoverArtEligibleTrackIds(trackList.map((t) => t.id));
+    const alive = trackList.filter((t) => eligible.has(t.id));
+    if (alive.length === 0) {
+      console.log(`[cover-art] skipped batch (${tag}): generation failed or tracks removed`);
+      return;
+    }
+    await generateAndSaveCoverArtForBatch({
+      tracks: alive.map((t) => ({
+        id: t.id,
+        userId: t.userId,
+        prompt: t.prompt,
+        title: resolvedTitle ?? null,
+        instrumental: t.instrumental,
+      })),
+    });
+  }, tag, "batch");
 }
 
 /** Fire-and-forget: detect and save language for a track. */
