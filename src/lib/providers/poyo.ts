@@ -2,6 +2,8 @@ import axios from "axios";
 import { getSetting, getWebhookUrl } from "@/lib/settings";
 
 const POYO_VALID_MODELS = ["V4", "V4_5", "V4_SALL", "V4_SPLUS", "V5", "V5_5", "V6", "V6_WILD", "V6_MINI"];
+/** PoYo models that accept a cloned voice as persona_id + voice_persona. */
+export const POYO_VOICE_MODELS = ["V5", "V5_5", "V6", "V6_MINI", "V6_WILD"];
 const MINIMAX_MUSIC_26 = "minimax-music-2.6";
 
 type JsonObject = Record<string, unknown>;
@@ -66,6 +68,7 @@ export async function generatePoYo({
   variety,
   audioUrls,
   audioWeight,
+  personaId,
 }: {
   prompt: string;
   lyrics?: string;
@@ -83,22 +86,38 @@ export async function generatePoYo({
   audioUrls?: string[];
   /** Balance weight for audio features, 0-1. Only meaningful alongside audioUrls. */
   audioWeight?: number;
+  /** Suno Voice id from the suno-voice-generate flow. Applied as
+   * persona_model: "voice_persona" in custom mode only. */
+  personaId?: string;
 }) {
   const API_KEY = await getSetting("POYO_API_KEY");
   const WEBHOOK_URL = await getWebhookUrl("poyo");
   const startTime = Date.now();
+  const modelName = normalizePoYoModel(model);
 
   type PoYoSubmitResponse = {
     task_id?: string;
+    code?: number;
+    error?: { message?: string };
     data?: { task_id?: string };
   };
 
   const hasAudioRefs = Array.isArray(audioUrls) && audioUrls.length > 0;
   // audio_urls is only accepted in non-custom mode — forces custom_mode: false
-  // even when lyrics were supplied.
-  const customMode = hasAudioRefs ? false : !!lyrics;
+  // even when lyrics were supplied. A cloned voice needs custom mode too.
+  const customMode = hasAudioRefs ? false : (!!lyrics || !!personaId);
 
   try {
+    if (personaId && hasAudioRefs) {
+      throw { message: "A PoYo voice cannot be combined with inspiration audio", statusCode: 400 };
+    }
+    if (personaId && !POYO_VOICE_MODELS.includes(modelName)) {
+      throw {
+        message: `PoYo voices only work with ${POYO_VOICE_MODELS.join(", ")}`,
+        statusCode: 400,
+      };
+    }
+
     const response = await axios.post<PoYoSubmitResponse>(
       "https://api.poyo.ai/api/generate/submit",
       {
@@ -107,7 +126,8 @@ export async function generatePoYo({
         input: {
           custom_mode: customMode,
           instrumental: instrumental ?? false,
-          mv: normalizePoYoModel(model),
+          mv: modelName,
+          ...(personaId ? { persona_id: personaId, persona_model: "voice_persona" } : {}),
           ...(gender ? { vocal_gender: gender === "male" ? "m" : "f" } : {}),
           ...(weirdness !== undefined ? { weirdness_constraint: weirdness } : {}),
           ...(styleInfluence !== undefined ? { style_weight: styleInfluence } : {}),
@@ -141,11 +161,19 @@ export async function generatePoYo({
       }
     );
 
-    const taskId = response.data?.data?.task_id ?? response.data?.task_id;
-    if (!taskId) {
-      console.error("[poyo] Unexpected response structure:", JSON.stringify(response.data));
+    const payload = response.data;
+    if (payload?.code !== undefined && Number(payload.code) !== 200) {
       throw {
-        message: `PoYo returned no task_id. Response: ${JSON.stringify(response.data)}`,
+        message: extractPoYoErrorMessage(payload) || `PoYo returned code ${payload.code}`,
+        duration: Date.now() - startTime,
+        statusCode: Number(payload.code) || 500,
+      };
+    }
+    const taskId = payload?.data?.task_id ?? payload?.task_id;
+    if (!taskId) {
+      console.error("[poyo] Unexpected response structure:", JSON.stringify(payload));
+      throw {
+        message: `PoYo returned no task_id. Response: ${JSON.stringify(payload)}`,
         duration: Date.now() - startTime,
         statusCode: 500,
       };
@@ -155,13 +183,16 @@ export async function generatePoYo({
       duration: Date.now() - startTime,
     };
   } catch (error: any) {
-    const isCopyright =
-      error.response?.status === 400 &&
-      /copyright|policy/i.test(error.response?.data?.message || "");
+    const responsePayload = error.response?.data;
+    const responseMessage =
+      (responsePayload ? extractPoYoErrorMessage(responsePayload) : null) ||
+      responsePayload?.error?.message ||
+      responsePayload?.message;
+    const isCopyright = /copyright|policy/i.test(responseMessage || "") && (error.response?.status === 400 || error.statusCode === 400);
     throw {
-      message: isCopyright ? "COPYRIGHT" : error.response?.data?.message || error.message,
+      message: isCopyright ? "COPYRIGHT" : responseMessage || error.message,
       duration: Date.now() - startTime,
-      statusCode: error.response?.status,
+      statusCode: error.statusCode || error.response?.status,
     };
   }
 }
@@ -203,6 +234,167 @@ export async function getPoYoStatus(jobId: string): Promise<unknown> {
     }
     throw new Error(error.response?.data?.error?.message || error.response?.data?.message || error.message);
   }
+}
+
+// ---------------------------------------------------------------------------
+// PoYo Suno Voice: validate sample → verification phrase → generate voice id
+// ---------------------------------------------------------------------------
+
+async function submitPoYoVoiceTask(
+  model: "suno-voice-validate" | "suno-voice-generate" | "suno-voice-regenerate" | "suno-voice-check",
+  input: Record<string, unknown>
+): Promise<string> {
+  const API_KEY = await getSetting("POYO_API_KEY");
+  if (!API_KEY) throw new Error("PoYo API key is not configured");
+
+  let payload: any;
+  try {
+    const response = await axios.post(
+      "https://api.poyo.ai/api/generate/submit",
+      { model, input },
+      {
+        headers: {
+          Authorization: `Bearer ${API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        timeout: 30000,
+      }
+    );
+    payload = response.data;
+  } catch (error: any) {
+    const message =
+      extractPoYoErrorMessage(error.response?.data) ||
+      error.response?.data?.error?.message ||
+      error.response?.data?.message ||
+      error.message ||
+      "PoYo request failed";
+    const wrapped = new Error(message) as Error & { statusCode?: number };
+    wrapped.statusCode = error.response?.status || 500;
+    throw wrapped;
+  }
+
+  if (payload?.code !== undefined && Number(payload.code) !== 200) {
+    const wrapped = new Error(extractPoYoErrorMessage(payload) || `PoYo returned code ${payload.code}`) as Error & { statusCode?: number };
+    wrapped.statusCode = Number(payload.code) || 500;
+    throw wrapped;
+  }
+  const taskId = payload?.data?.task_id ?? payload?.task_id;
+  if (!taskId || typeof taskId !== "string") {
+    throw new Error(`PoYo returned no task_id for ${model}`);
+  }
+  return taskId;
+}
+
+export async function validatePoYoVoice({
+  voiceUrl,
+  vocalStartS,
+  vocalEndS,
+  language,
+}: {
+  voiceUrl: string;
+  vocalStartS: number;
+  vocalEndS: number;
+  language?: string;
+}): Promise<{ taskId: string }> {
+  const taskId = await submitPoYoVoiceTask("suno-voice-validate", {
+    voice_url: voiceUrl,
+    vocal_start_s: Math.floor(vocalStartS),
+    vocal_end_s: Math.floor(vocalEndS),
+    ...(language ? { language } : {}),
+  });
+  return { taskId };
+}
+
+export async function regeneratePoYoVoicePhrase({ taskId }: { taskId: string }): Promise<{ taskId: string }> {
+  const nextTaskId = await submitPoYoVoiceTask("suno-voice-regenerate", { task_id: taskId });
+  return { taskId: nextTaskId };
+}
+
+export async function generatePoYoVoice({
+  taskId,
+  verifyUrl,
+  name,
+  description,
+  style,
+  singerSkillLevel,
+}: {
+  taskId: string;
+  verifyUrl: string;
+  name?: string;
+  description?: string;
+  style?: string;
+  singerSkillLevel?: "beginner" | "intermediate" | "advanced" | "professional";
+}): Promise<{ taskId: string }> {
+  const nextTaskId = await submitPoYoVoiceTask("suno-voice-generate", {
+    task_id: taskId,
+    verify_url: verifyUrl,
+    ...(name ? { voice_name: name } : {}),
+    ...(description ? { description } : {}),
+    ...(style ? { style } : {}),
+    ...(singerSkillLevel ? { singer_skill_level: singerSkillLevel } : {}),
+  });
+  return { taskId: nextTaskId };
+}
+
+export async function checkPoYoVoice({ taskId }: { taskId: string }): Promise<{ taskId: string }> {
+  const nextTaskId = await submitPoYoVoiceTask("suno-voice-check", { task_id: taskId });
+  return { taskId: nextTaskId };
+}
+
+/** Voice tasks are polled through the music detail endpoint (not the generic status route). */
+export async function getPoYoVoiceTask(taskId: string): Promise<unknown> {
+  const API_KEY = await getSetting("POYO_API_KEY");
+  try {
+    const response = await axios.get<unknown>("https://api.poyo.ai/api/generate/detail/music", {
+      params: { task_id: taskId },
+      headers: { Authorization: `Bearer ${API_KEY}` },
+      timeout: 30000,
+    });
+    return response.data;
+  } catch (error: any) {
+    const detail = error.response?.data;
+    throw new Error(
+      extractPoYoErrorMessage(detail) ||
+        detail?.error?.message ||
+        detail?.message ||
+        error.message ||
+        "PoYo voice status request failed"
+    );
+  }
+}
+
+export type PoYoVoiceResult = {
+  status: string;
+  voiceStatus: string | null;
+  validateInfo: string | null;
+  voiceId: string | null;
+  isAvailable: boolean | null;
+  error: string | null;
+};
+
+export function extractPoYoVoiceResult(payload: unknown): PoYoVoiceResult {
+  const rawFiles = getFirstArray(payload, [
+    ["files"],
+    ["data", "files"],
+    ["result", "files"],
+    ["output", "files"],
+    ["data", "result", "files"],
+  ]);
+  const file = rawFiles.find(isJsonObject) as JsonObject | undefined;
+  const availableRaw =
+    file?.is_available ??
+    file?.isAvailable ??
+    getFromPath(payload, ["data", "is_available"]) ??
+    getFromPath(payload, ["is_available"]);
+
+  return {
+    status: getPoYoStatusValue(payload) || "unknown",
+    voiceStatus: file ? getStringField(file, ["voice_status", "voiceStatus"]) ?? null : null,
+    validateInfo: file ? getStringField(file, ["validate_info", "validateInfo"]) ?? null : null,
+    voiceId: file ? getStringField(file, ["voice_id", "voiceId"]) ?? null : null,
+    isAvailable: typeof availableRaw === "boolean" ? availableRaw : null,
+    error: extractPoYoErrorMessage(payload),
+  };
 }
 
 function stripQuery(url: string): string {

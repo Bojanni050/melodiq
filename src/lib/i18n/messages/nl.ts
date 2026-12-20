@@ -407,6 +407,14 @@ const nl: typeof en = {
     myClonedVoice: "Mijn gekloonde stem",
     noVoiceUploadedYet: "Nog geen stem geüpload",
     voiceCloningInProgress: "Stem klonen bezig…",
+    voiceVerifyNeeded: "Verificatie nodig",
+    voicePreparingPhrase: "Verificatiezin voorbereiden…",
+    voiceCreating: "Stem maken…",
+    voiceChecking: "Stem controleren…",
+    voiceVerifyButton: "Stem verifiëren",
+    voiceVerifyTitle: "Verifieer je stem",
+    voiceVerifyIntro: "Neem de zin hieronder op voor \"{name}\" en upload de schone opname, zodat PoYo de stem kan afmaken.",
+    voiceVerifyClose: "Sluiten",
     cloningFailed: "Klonen mislukt",
     voiceReadyToUse: "Stem klaar voor gebruik",
     reUploadVoice: "Opnieuw uploaden",
@@ -432,7 +440,7 @@ const nl: typeof en = {
     voiceActiveNow: "{name} wordt gebruikt voor de volgende generatie.",
     voiceNoneActive: "Er wordt geen gekloonde stem gebruikt.",
     voiceSkippedWithInspiration:
-      "Inspiratie staat aan. APIMart kan referentie-audio niet met een gekloonde stem combineren, dus deze generatie zingt niet met je stem — zet inspiratie uit als je je stem wilt horen.",
+      "Inspiratie staat aan. Een gekloonde stem vereist custom mode en kan niet met referentie-audio worden gecombineerd, dus deze generatie zingt niet met je stem — zet inspiratie uit als je je stem wilt horen.",
     voiceDeleteLabel: "Stem verwijderen",
     voiceDeleteConfirm:
       '"{name}" verwijderen? De stem verdwijnt uit MelodiQ; eerder gemaakte nummers blijven ongewijzigd.',

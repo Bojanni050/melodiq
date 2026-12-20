@@ -101,13 +101,19 @@ async function main() {
   }
 
   const voiceRows = await db
-    .select({ id: clonedVoices.id, sourceAudioUrl: clonedVoices.sourceAudioUrl })
+    .select({
+      id: clonedVoices.id,
+      sourceAudioUrl: clonedVoices.sourceAudioUrl,
+      verificationAudioUrl: clonedVoices.verificationAudioUrl,
+    })
     .from(clonedVoices);
 
   const referenced = new Set<string>();
   for (const row of voiceRows) {
-    const key = keyFromSourceUrl(row.sourceAudioUrl);
-    if (key) referenced.add(key);
+    for (const url of [row.sourceAudioUrl, row.verificationAudioUrl]) {
+      const key = url ? keyFromSourceUrl(url) : null;
+      if (key) referenced.add(key);
+    }
   }
 
   const prefix = userFilter ? `voices/${userFilter}/` : "voices/";

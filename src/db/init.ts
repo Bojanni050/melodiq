@@ -378,8 +378,13 @@ CREATE INDEX IF NOT EXISTS "track_alignments_user_id_idx" ON "track_alignments"(
 CREATE TABLE IF NOT EXISTS "cloned_voices" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   "user_id" uuid NOT NULL,
+  "provider" varchar(20) NOT NULL DEFAULT 'apimart',
   "apimart_task_id" varchar(255) NOT NULL,
   "persona_id" varchar(255),
+  "poyo_stage" varchar(20),
+  "poyo_validate_task_id" varchar(255),
+  "verify_phrase" text,
+  "verification_audio_url" text,
   "name" varchar(120),
   "styles" varchar(200),
   "describe" text,
@@ -535,6 +540,13 @@ ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS source_track_id uuid;
 -- clone counted as "your cloned voice". Existing rows stay false until the user
 -- marks one in Settings.
 ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS is_own_voice boolean NOT NULL DEFAULT false;
+-- PoYo Suno Voice: existing voices stay APIMart personas. PoYo rows track the
+-- validation phrase and the stage of the voice flow in the same table.
+ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS provider varchar(20) NOT NULL DEFAULT 'apimart';
+ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS poyo_stage varchar(20);
+ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS poyo_validate_task_id varchar(255);
+ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS verify_phrase text;
+ALTER TABLE cloned_voices ADD COLUMN IF NOT EXISTS verification_audio_url text;
 `;
 
 // Melody DNA trait timestamps and locks (see schema.ts dnaTraits): additive and

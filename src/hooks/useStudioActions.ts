@@ -220,21 +220,30 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
 
       const effectiveLanguage = getEffectiveLanguage();
 
-      let personaId: string | undefined;
-      if (!instrumental && usePersonaVoice && providerEntries.some(([provider]) => provider === "apimart")) {
+      // PoYo only accepts its voice persona on these Suno models.
+      const poyoVoiceModels = new Set(["V5", "V5_5", "V6", "V6_MINI", "V6_WILD"]);
+      let apimartVoiceId: string | undefined;
+      let poyoVoiceId: string | undefined;
+      const usesVoiceProvider = providerEntries.some(([provider]) => provider === "apimart" || provider === "poyo");
+      if (!instrumental && usePersonaVoice && usesVoiceProvider) {
         try {
           const voicesRes = await fetch("/api/voice");
           if (voicesRes.ok) {
             const { voices } = await voicesRes.json();
-            // The explicitly selected voice wins; the fallback keeps the old
-            // "first completed" behaviour for selections made before the picker.
-            personaId =
-              voices?.find((v: any) => v.isSelected && v.status === "completed")?.personaId ??
-              voices?.find((v: any) => v.status === "completed")?.personaId ??
-              undefined;
+            const completed = (voices ?? []).filter((v: any) => v.status === "completed" && v.personaId);
+            const selected = completed.find((v: any) => v.isSelected);
+            // The explicitly selected voice wins only for its own provider: a
+            // PoYo voice must never be sent to APIMart (or the reverse). When
+            // nothing is selected, keep the old "first completed" fallback.
+            const pickFor = (provider: "apimart" | "poyo") =>
+              (selected && (selected.provider ?? "apimart") === provider ? selected : undefined)?.personaId ??
+              (selected ? undefined : completed.find((v: any) => (v.provider ?? "apimart") === provider)?.personaId);
+            apimartVoiceId = pickFor("apimart");
+            poyoVoiceId = pickFor("poyo");
           }
         } catch {}
       }
+      let personaId = apimartVoiceId;
 
       // A DNA model is the alternative to a cloned voice: it brings style and
       // vocals in one, and APIMart rejects the two together. The selected model
@@ -252,7 +261,10 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
           }
         } catch {}
       }
-      if (dnaModelId) personaId = undefined;
+      if (dnaModelId) {
+        personaId = undefined;
+        apimartVoiceId = undefined;
+      }
 
       // Read once, right before the requests: the habit describes this
       // generation, and consuming it resets the flags for the next one.
@@ -291,7 +303,15 @@ export function useStudioActions({ tracksRef, fetchTracks, onWorkspaceOpened }: 
               // Inspiration takes precedence: APIMart's inspo endpoint has no
               // persona field at all, so sending both used to mean the persona
               // was dropped without a word. The voice card says so instead.
-              personaId: provider === "apimart" && !instrumental && !inspoActive ? personaId : undefined,
+              personaId:
+                !instrumental && !inspoActive
+                  ? provider === "apimart"
+                    ? personaId
+                    : provider === "poyo" &&
+                        poyoVoiceModels.has((providerModel || "V5_5").toUpperCase().replace(/[.-]/g, "_"))
+                      ? poyoVoiceId
+                      : undefined
+                  : undefined,
               // The custom model trained from the user's own music (Melody DNA).
               // It excludes personaId server-side, so only one is ever sent.
               dnaModelId: provider === "apimart" ? dnaModelId : undefined,

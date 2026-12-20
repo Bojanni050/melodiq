@@ -105,8 +105,20 @@ export const artistPagesRelations = relations(artistPages, ({ one }) => ({
 export const clonedVoices = pgTable("cloned_voices", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull(),
+  // Which provider owns the voice. Existing rows are APIMart personas; PoYo
+  // voices use the suno-voice-* flow and must stay with PoYo generations.
+  provider: varchar("provider", { length: 20 }).default("apimart").notNull(),
+  // Active provider task id. APIMart: the createVoice/persona task. PoYo: the
+  // current stage's task id (validate/regenerate → voice generate → check).
   apimartTaskId: varchar("apimart_task_id", { length: 255 }).notNull(),
   personaId: varchar("persona_id", { length: 255 }),
+  // PoYo Suno Voice state. The sample task (validate) is kept separately so
+  // an expired verification phrase can be regenerated; the rest of the stage
+  // lives in apimartTaskId as it changes.
+  poyoStage: varchar("poyo_stage", { length: 20 }),
+  poyoValidateTaskId: varchar("poyo_validate_task_id", { length: 255 }),
+  verifyPhrase: text("verify_phrase"),
+  verificationAudioUrl: text("verification_audio_url"),
   // User-given label, asked for before the persona is submitted. Nullable
   // because rows created before the dialog asked for a name (or a direct API
   // call) are still usable; the Studio can name them later.

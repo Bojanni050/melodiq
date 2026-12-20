@@ -404,6 +404,14 @@ const en = {
     myClonedVoice: "My cloned voice",
     noVoiceUploadedYet: "No voice uploaded yet",
     voiceCloningInProgress: "Voice cloning in progress…",
+    voiceVerifyNeeded: "Verification needed",
+    voicePreparingPhrase: "Preparing verification phrase…",
+    voiceCreating: "Creating voice…",
+    voiceChecking: "Checking voice…",
+    voiceVerifyButton: "Verify voice",
+    voiceVerifyTitle: "Verify your voice",
+    voiceVerifyIntro: "Record the phrase below for \"{name}\" and upload the clean recording so PoYo can finish creating the voice.",
+    voiceVerifyClose: "Close",
     cloningFailed: "Cloning failed",
     voiceReadyToUse: "Voice ready to use",
     reUploadVoice: "Re-upload",
@@ -429,7 +437,7 @@ const en = {
     voiceActiveNow: "{name} will sing the next generation.",
     voiceNoneActive: "No cloned voice will be used.",
     voiceSkippedWithInspiration:
-      "Inspiration is on. APIMart cannot combine reference audio with a cloned voice, so this generation will not sing with your voice — turn inspiration off to hear it.",
+      "Inspiration is on. A cloned voice requires custom mode and cannot be combined with reference audio, so this generation will not sing with your voice — turn inspiration off to hear it.",
     voiceDeleteLabel: "Delete voice",
     voiceDeleteConfirm:
       'Delete "{name}"? The voice is removed from MelodiQ; tracks already made stay unchanged.',

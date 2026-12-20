@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import VoiceVerificationPanel from "@/components/studio/VoiceVerificationPanel";
 import { notifyVoicesChanged } from "@/lib/voice-sync";
 
 /**
@@ -30,14 +31,13 @@ interface CreateVoiceFromTrackDialogProps {
 }
 
 /**
- * Clones the voice out of a finished track through APIMart.
+ * Clones the voice out of a finished track through PoYo's Suno Voice flow.
  *
- * The name, styles and description are asked for *before* submitting, because
- * APIMart stores them on the persona at creation time — renaming afterwards
- * only changes the local label. A track APIMart generated itself goes through
- * the persona endpoint, which takes all three; anything else is sent as an
- * audio URL through createVoice, which takes none of them, so there they are
- * only kept as labels in MelodIQ.
+ * The flow is two-step: PoYo first validates a clean vocal segment and returns
+ * a verification phrase; the user records that phrase, uploads it here, and
+ * PoYo turns the pair into a reusable voice id. The name, styles and
+ * description are asked for upfront because PoYo stores them when the voice
+ * is generated.
  */
 export default function CreateVoiceFromTrackDialog({
   isOpen,
@@ -46,6 +46,8 @@ export default function CreateVoiceFromTrackDialog({
 }: CreateVoiceFromTrackDialogProps) {
   const [phase, setPhase] = useState<Phase>("form");
   const [voiceId, setVoiceId] = useState<string | null>(null);
+  const [poyoStage, setPoyoStage] = useState<string | null>("validate");
+  const [verifyPhrase, setVerifyPhrase] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [styles, setStyles] = useState("");
   const [describe, setDescribe] = useState("");
@@ -62,6 +64,8 @@ export default function CreateVoiceFromTrackDialog({
     setStyles("");
     setDescribe("");
     setVoiceId(null);
+    setPoyoStage("validate");
+    setVerifyPhrase(null);
     setError(null);
     setPhase("form");
     nameInputRef.current?.focus();
@@ -86,6 +90,7 @@ export default function CreateVoiceFromTrackDialog({
           name: trimmedName,
           styles: styles.trim(),
           describe: describe.trim(),
+          provider: "poyo",
         }),
       });
       const data = await res.json();
@@ -95,6 +100,8 @@ export default function CreateVoiceFromTrackDialog({
         return;
       }
       setVoiceId(data.voice.id);
+      setPoyoStage(data.voice.poyoStage ?? "validate");
+      setVerifyPhrase(data.voice.verifyPhrase ?? null);
       setPhase("waiting");
       // The Studio's picker can be mounted behind the player; let it refetch
       // so the new (pending) voice shows up right away.
@@ -105,8 +112,8 @@ export default function CreateVoiceFromTrackDialog({
     }
   }, [describe, name, styles, track.id]);
 
-  // APIMart reports completion through the voice row, so poll it while the
-  // dialog is open — the Studio's own poller only runs on its own page.
+  // PoYo reports progress through the voice row, so poll it while the dialog
+  // is open — the Studio's own poller only runs on its own page.
   //
   // The poll has to keep itself alive: a one-shot timeout dies the moment the
   // task is still pending, because nothing in the effect's dependencies
@@ -132,6 +139,8 @@ export default function CreateVoiceFromTrackDialog({
           setPhase("error");
           return;
         }
+        setPoyoStage(data.voice.poyoStage ?? null);
+        setVerifyPhrase(data.voice.verifyPhrase ?? null);
         if (data.voice.status === "completed") {
           notifyVoicesChanged();
           setPhase("done");
@@ -179,9 +188,9 @@ export default function CreateVoiceFromTrackDialog({
         {phase === "form" && (
           <>
             <p className="mt-2 text-sm text-ink-muted">
-              The voice is taken from &ldquo;{trackTitle}&rdquo;. Name it now — the name and
-              descriptors are stored on the voice itself, so renaming later only changes how it
-              shows up here.
+              The voice is taken from &ldquo;{trackTitle}&rdquo;. PoYo first validates the vocal
+              sample, then asks you to record a short verification phrase. Name and descriptors
+              are stored on the voice at creation time.
             </p>
 
             <label className="mt-4 block text-xs font-medium text-ink-dim">
@@ -223,11 +232,48 @@ export default function CreateVoiceFromTrackDialog({
           </>
         )}
 
-        {(phase === "starting" || phase === "waiting") && (
+        {phase === "starting" && (
           <>
             <p className="mt-2 text-sm text-ink-muted">
-              Extracting the voice from &ldquo;{trackTitle}&rdquo;. This usually takes a minute or
-              two — you can close this and use the voice as soon as it shows up in the Studio.
+              Starting PoYo&rsquo;s voice validation for &ldquo;{trackTitle}&rdquo;…
+            </p>
+            <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-white/8">
+              <div className="h-full w-1/3 animate-pulse rounded-full bg-white/40" />
+            </div>
+          </>
+        )}
+
+        {phase === "waiting" && poyoStage === "awaiting_verify" && voiceId && (
+          <>
+            <p className="mt-2 text-sm text-ink-muted">
+              One quick verification step: record the phrase below and upload the clean
+              recording so PoYo can finish creating &ldquo;{name.trim() || trackTitle}&rdquo;.
+            </p>
+            <VoiceVerificationPanel
+              voiceId={voiceId}
+              phrase={verifyPhrase}
+              onSubmitted={(voice) => {
+                setPoyoStage(voice.poyoStage ?? "generate");
+                setVerifyPhrase(voice.verifyPhrase ?? null);
+              }}
+              onRegenerated={(voice) => {
+                setPoyoStage(voice.poyoStage ?? "validate");
+                setVerifyPhrase(voice.verifyPhrase ?? null);
+              }}
+            />
+          </>
+        )}
+
+        {phase === "waiting" && poyoStage !== "awaiting_verify" && (
+          <>
+            <p className="mt-2 text-sm text-ink-muted">
+              {poyoStage === "validate" || !poyoStage
+                ? "Extracting the voice from this track and preparing your verification phrase…"
+                : poyoStage === "generate"
+                  ? "Verification received. PoYo is creating your reusable voice — this can take a few minutes."
+                  : poyoStage === "check"
+                    ? "Checking that the new voice is available…"
+                    : "Working on your voice — you can close this and come back from the voice menu to verify it later."}
             </p>
             <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-white/8">
               <div className="h-full w-1/3 animate-pulse rounded-full bg-white/40" />

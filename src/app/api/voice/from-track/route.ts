@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { requireAuth } from "@/lib/require-auth";
 import { uploadToS3, getPresignedUrl, downloadFromS3, deleteFromS3 } from "@/lib/s3";
 import { createApimartVoice, createApimartPersona } from "@/lib/providers/apimart";
+import { validatePoYoVoice } from "@/lib/providers/poyo";
 import { resolveDnaAudioSource } from "@/lib/dna-audio-source";
 import { extractAudioDuration } from "@/lib/audio-duration";
 import { transcodeToMp3 } from "@/lib/transcode";
@@ -63,17 +64,23 @@ async function resolveVocalStartSeconds(trackId: string, userId: string): Promis
   return firstSungLineStart(row?.tcl ?? null);
 }
 
+/** The cheapest usable audio for a sample: existing MP3, otherwise the track's best source. */
+async function loadTrackAudioBuffer(track: typeof tracks.$inferSelect): Promise<Buffer | null> {
+  if (track.s3KeyMp3) {
+    const fromMp3 = await downloadFromS3(track.s3KeyMp3);
+    if (fromMp3?.length) return fromMp3;
+  }
+  const source = await resolveDnaAudioSource(track);
+  return source?.audioBuffer ?? null;
+}
+
 /**
  * Creates a cloned voice out of a finished track, instead of the manual audio
- * upload in the Studio. The voice itself is APIMart's; this route only turns
- * the track's audio into something APIMart can fetch and records a pending
- * `cloned_voices` row that `/api/voice/status/[id]` keeps filling in.
+ * upload in the Studio. APIMart used to own this; PoYo now runs the documented
+ * Suno Voice flow: validate the sample → wait for a verification phrase → the
+ * user records it → generate the reusable voice id.
  *
- * Two routes lead to APIMart:
- * - a track that APIMart generated itself is referenced by its generation
- *   `task_id`, which the documented persona endpoint turns into a persona id;
- * - anything else (an upload, a track from another provider) has to be sent as
- *   an audio URL, which is what the createVoice endpoint is for.
+ * `provider` defaults to "poyo"; pass "apimart" for the legacy APIMart paths.
  */
 export async function POST(request: NextRequest) {
   const startTime = Date.now();
@@ -86,6 +93,14 @@ export async function POST(request: NextRequest) {
   if (typeof trackId !== "string" || !trackId) {
     return NextResponse.json({ error: "No track provided" }, { status: 400 });
   }
+  const rawProvider =
+    typeof body?.provider === "string" && body.provider.trim()
+      ? body.provider.trim().toLowerCase()
+      : "poyo";
+  if (rawProvider !== "poyo" && rawProvider !== "apimart") {
+    return NextResponse.json({ error: "Unknown voice provider" }, { status: 400 });
+  }
+  const provider = rawProvider;
 
   // Everything the user filled in before submitting. The name and descriptors
   // are only labels for the voice list on the createVoice route (an audio
@@ -113,8 +128,103 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // Read once: both routes below want the same "where do the vocals start".
+    // Read once: both providers want the same "where do the vocals start".
     const vocalStart = await resolveVocalStartSeconds(track.id, userId);
+
+    if (provider === "poyo") {
+      const audioBuffer = await loadTrackAudioBuffer(track);
+      if (!audioBuffer?.length) {
+        return NextResponse.json(
+          { error: "This track has no audio available for voice cloning" },
+          { status: 400 }
+        );
+      }
+
+      const sourceDuration: number | null =
+        track.duration && track.duration > 0
+          ? track.duration
+          : await extractAudioDuration(audioBuffer);
+      const window = voiceClipWindow(vocalStart, sourceDuration);
+      const needsClip =
+        !track.s3KeyMp3 ||
+        window.start > 0 ||
+        sourceDuration === null ||
+        sourceDuration > VOICE_CLIP_MAX_SECONDS;
+      const uploadBuffer = needsClip
+        ? await transcodeToMp3(audioBuffer, 192, {
+            ...(window.start > 0 ? { startSeconds: window.start } : {}),
+            maxSeconds: window.length,
+          })
+        : audioBuffer;
+
+      // PoYo's vocal_start_s/vocal_end_s are integer offsets into voice_url.
+      // The uploaded clip already begins at the first sung line, so the clean
+      // vocal window starts at 0 and ends at the clip's real length.
+      const clipDuration = await extractAudioDuration(uploadBuffer);
+      const vocalEndS = Math.floor(clipDuration ?? window.length);
+      if (!Number.isFinite(vocalEndS) || vocalEndS < 1) {
+        return NextResponse.json(
+          { error: "Voice sample is too short to extract a voice" },
+          { status: 400 }
+        );
+      }
+
+      const s3Key = `voices/${userId}/track-${track.id}-${Date.now()}.mp3`;
+      await uploadToS3(s3Key, uploadBuffer, "audio/mpeg");
+      const publicAudioUrl = await getPresignedUrl(s3Key, PUBLIC_URL_TTL_SECONDS);
+
+      let validation: { taskId: string };
+      try {
+        validation = await validatePoYoVoice({
+          voiceUrl: publicAudioUrl,
+          vocalStartS: 0,
+          vocalEndS,
+        });
+      } catch (error) {
+        await deleteFromS3(s3Key).catch(() => {});
+        throw error;
+      }
+
+      const [voice] = await db
+        .insert(clonedVoices)
+        .values({
+          userId,
+          provider: "poyo",
+          apimartTaskId: validation.taskId,
+          poyoStage: "validate",
+          poyoValidateTaskId: validation.taskId,
+          name: requestedName,
+          styles,
+          describe,
+          sourceTrackId: track.id,
+          status: "pending",
+          sourceAudioUrl: publicAudioUrl,
+        })
+        .returning();
+
+      await logApi({
+        userId,
+        type: "generation",
+        provider: "poyo",
+        endpoint: "/api/voice/from-track",
+        request: JSON.stringify({
+          trackId: track.id,
+          title: track.title,
+          route: "suno-voice-validate",
+          sourceDuration,
+          clipStart: window.start,
+          clipSeconds: window.length,
+          vocalEndS,
+          name: requestedName,
+          styles,
+        }),
+        response: JSON.stringify({ status: "pending", stage: "validate", taskId: validation.taskId }),
+        statusCode: 200,
+        duration: Date.now() - startTime,
+      });
+
+      return NextResponse.json({ voice });
+    }
 
     // The persona route is the documented one and returns a stable persona id,
     // so it wins whenever APIMart still knows the generation that made this
@@ -192,14 +302,7 @@ export async function POST(request: NextRequest) {
     // A track that already has an MP3 is the cheapest sample: no transcode, and
     // the copy APIMart fetches is exactly what the user hears. Only tracks
     // without one go through the general "best source → MP3" resolver.
-    let audioBuffer: Buffer | null = track.s3KeyMp3
-      ? await downloadFromS3(track.s3KeyMp3)
-      : null;
-
-    if (!audioBuffer?.length) {
-      const source = await resolveDnaAudioSource(track);
-      audioBuffer = source?.audioBuffer ?? null;
-    }
+    const audioBuffer = await loadTrackAudioBuffer(track);
 
     if (!audioBuffer?.length) {
       return NextResponse.json(
@@ -296,7 +399,7 @@ export async function POST(request: NextRequest) {
     await logApi({
       userId,
       type: "generation",
-      provider: "apimart",
+      provider,
       endpoint: "/api/voice/from-track",
       request: JSON.stringify({ trackId: track.id, title: track.title }),
       response: JSON.stringify({ error: errorMessage }),

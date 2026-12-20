@@ -2,15 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { clonedVoices } from "@/db/schema";
 import { requireAuth } from "@/lib/require-auth";
-import { uploadToS3, getPresignedUrl } from "@/lib/s3";
+import { uploadToS3, getPresignedUrl, deleteFromS3 } from "@/lib/s3";
 import { createApimartVoice } from "@/lib/providers/apimart";
+import { validatePoYoVoice } from "@/lib/providers/poyo";
+import { extractAudioDuration } from "@/lib/audio-duration";
 import { logApi } from "@/lib/logger";
 
 const ALLOWED_MIME_TYPES = ["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave"];
 const MAX_SIZE_BYTES = 20 * 1024 * 1024;
 
-// Mirrors the `cloned_voices` columns; the upload route only stores labels —
-// createVoice takes no name or descriptors.
+// Mirrors the `cloned_voices` columns; labels are trimmed to the same lengths
+// the track route uses. PoYo also receives them when generating the voice id.
 const MAX_NAME_LENGTH = 120;
 const MAX_STYLES_LENGTH = 200;
 const MAX_DESCRIBE_LENGTH = 1000;
@@ -43,6 +45,13 @@ export async function POST(request: NextRequest) {
   const name = optionalText(formData.get("name"), MAX_NAME_LENGTH);
   const styles = optionalText(formData.get("styles"), MAX_STYLES_LENGTH);
   const describe = optionalText(formData.get("describe"), MAX_DESCRIBE_LENGTH);
+  const providerRaw = formData.get("provider");
+  const rawProvider =
+    typeof providerRaw === "string" && providerRaw.trim() ? providerRaw.trim().toLowerCase() : "poyo";
+  if (rawProvider !== "poyo" && rawProvider !== "apimart") {
+    return NextResponse.json({ error: "Unknown voice provider" }, { status: 400 });
+  }
+  const provider = rawProvider;
 
   if (!(file instanceof File) || file.size === 0) {
     return NextResponse.json({ error: "No audio file provided" }, { status: 400 });
@@ -58,6 +67,65 @@ export async function POST(request: NextRequest) {
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
+
+    if (provider === "poyo") {
+      // PoYo's validation needs an integer window inside the uploaded file.
+      // A manual upload is treated as the sample itself: 0 → its real length.
+      const duration = await extractAudioDuration(buffer);
+      const vocalEndS = duration !== null ? Math.floor(duration) : 0;
+      if (vocalEndS < 1) {
+        return NextResponse.json(
+          { error: "Could not read the audio duration or the sample is too short" },
+          { status: 400 }
+        );
+      }
+
+      const s3Key = `voices/${userId}/${Date.now()}.${extension}`;
+      await uploadToS3(s3Key, buffer, extension === "wav" ? "audio/wav" : "audio/mpeg");
+      const publicAudioUrl = await getPresignedUrl(s3Key, 7 * 24 * 60 * 60);
+
+      let validation: { taskId: string };
+      try {
+        validation = await validatePoYoVoice({
+          voiceUrl: publicAudioUrl,
+          vocalStartS: 0,
+          vocalEndS,
+        });
+      } catch (error) {
+        await deleteFromS3(s3Key).catch(() => {});
+        throw error;
+      }
+
+      const [voice] = await db
+        .insert(clonedVoices)
+        .values({
+          userId,
+          provider: "poyo",
+          apimartTaskId: validation.taskId,
+          poyoStage: "validate",
+          poyoValidateTaskId: validation.taskId,
+          name,
+          styles,
+          describe,
+          status: "pending",
+          sourceAudioUrl: publicAudioUrl,
+        })
+        .returning();
+
+      await logApi({
+        userId,
+        type: "generation",
+        provider: "poyo",
+        endpoint: "/api/voice/create",
+        request: JSON.stringify({ fileName: file.name, size: file.size, vocalEndS }),
+        response: JSON.stringify({ status: "pending", stage: "validate", taskId: validation.taskId }),
+        statusCode: 200,
+        duration: Date.now() - startTime,
+      });
+
+      return NextResponse.json({ voice });
+    }
+
     const s3Key = `voices/${userId}/${Date.now()}.${extension}`;
     await uploadToS3(s3Key, buffer, extension === "wav" ? "audio/wav" : "audio/mpeg");
 
@@ -70,6 +138,7 @@ export async function POST(request: NextRequest) {
       .insert(clonedVoices)
       .values({
         userId,
+        provider: "apimart",
         apimartTaskId: genResult.taskId,
         name,
         styles,
@@ -97,7 +166,7 @@ export async function POST(request: NextRequest) {
     await logApi({
       userId,
       type: "generation",
-      provider: "apimart",
+      provider,
       endpoint: "/api/voice/create",
       request: JSON.stringify({ fileName: file.name, size: file.size }),
       response: JSON.stringify({ error: errorMessage }),

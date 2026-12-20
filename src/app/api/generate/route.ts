@@ -30,6 +30,7 @@ import { isDnaStrength, loadDnaContext } from "@/lib/dna/context-service";
 import { mergeDnaIntoPrompt } from "@/lib/dna/context";
 import { parseHabit } from "@/lib/dna/habits";
 import { recordGenerationHabit, refreshDnaAfterGeneration } from "@/lib/dna/repository";
+import { POYO_VOICE_MODELS } from "@/lib/providers/poyo";
 
 export async function POST(request: NextRequest) {
   const startTime = Date.now();
@@ -102,6 +103,20 @@ export async function POST(request: NextRequest) {
   }
   if (provider === "apimart" && personaId && !instrumental && !lyrics?.trim()) {
     return NextResponse.json({ error: "Using a cloned voice requires lyrics (custom mode)" }, { status: 400 });
+  }
+  if (provider === "poyo" && personaId) {
+    if (instrumental) {
+      return NextResponse.json({ error: "A cloned voice cannot be used on an instrumental track" }, { status: 400 });
+    }
+    if (!lyrics?.trim()) {
+      return NextResponse.json({ error: "Using a cloned voice requires lyrics (custom mode)" }, { status: 400 });
+    }
+    if (!POYO_VOICE_MODELS.includes(normalizedPoYoModel)) {
+      return NextResponse.json(
+        { error: `A PoYo cloned voice only works with ${POYO_VOICE_MODELS.join(", ")}` },
+        { status: 400 }
+      );
+    }
   }
   // A DNA model carries both the style and the vocals it was trained on, so
   // APIMart refuses it together with a persona. The UI lets the user pick one;

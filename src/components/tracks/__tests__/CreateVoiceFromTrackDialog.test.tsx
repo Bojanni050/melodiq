@@ -61,8 +61,8 @@ describe("CreateVoiceFromTrackDialog", () => {
     render(<CreateVoiceFromTrackDialog isOpen onClose={vi.fn()} track={track} />);
     await act(async () => {});
 
-    // Nothing is sent until the user confirms the metadata: APIMart stores it
-    // on the persona at creation, so asking afterwards would be too late.
+    // Nothing is sent until the user confirms the metadata: PoYo stores it
+    // on the voice when it is generated, so asking afterwards would be too late.
     expect(fetchMock.mock.calls).toHaveLength(0);
 
     const nameInput = screen.getByLabelText("Voice name") as HTMLInputElement;
@@ -82,6 +82,7 @@ describe("CreateVoiceFromTrackDialog", () => {
       name: "Night Drive",
       styles: "soul",
       describe: "Warm and close",
+      provider: "poyo",
     });
     expect(screen.getByText(/Extracting the voice/)).toBeTruthy();
   });
@@ -98,7 +99,7 @@ describe("CreateVoiceFromTrackDialog", () => {
     expect(fetchMock.mock.calls).toHaveLength(0);
   });
 
-  it("says the voice is ready once APIMart finishes", async () => {
+  it("says the voice is ready once PoYo finishes", async () => {
     mockApi({
       "GET /api/voice/status/voice-1": () =>
         new Response(JSON.stringify({ voice: { id: "voice-1", status: "completed" } }), {
@@ -166,6 +167,55 @@ describe("CreateVoiceFromTrackDialog", () => {
       String(url).includes("/api/voice/status/voice-1")
     );
     expect(statusCalls).toHaveLength(2);
+  });
+
+  it("shows the verification phrase and posts the clean recording", async () => {
+    const fetchMock = mockApi({
+      "GET /api/voice/status/voice-1": () =>
+        new Response(
+          JSON.stringify({
+            voice: {
+              id: "voice-1",
+              status: "pending",
+              poyoStage: "awaiting_verify",
+              verifyPhrase: "The quick brown fox sings at dawn",
+            },
+          }),
+          { status: 200 }
+        ),
+      "POST /api/voice/voice-1/verify": () =>
+        new Response(
+          JSON.stringify({
+            voice: { id: "voice-1", status: "pending", poyoStage: "generate" },
+          }),
+          { status: 200 }
+        ),
+    });
+
+    render(<CreateVoiceFromTrackDialog isOpen onClose={vi.fn()} track={track} />);
+    await act(async () => {});
+    await submitForm();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+
+    expect(screen.getByTestId("voice-verify-phrase").textContent).toBe(
+      "The quick brown fox sings at dawn"
+    );
+
+    const file = new File(["clean-recording"], "verify.mp3", { type: "audio/mpeg" });
+    fireEvent.change(screen.getByLabelText("Verification recording"), {
+      target: { files: [file] },
+    });
+    await act(async () => {});
+
+    const verify = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes("/api/voice/voice-1/verify")
+    );
+    expect(verify).toBeTruthy();
+    expect(verify![1]?.body).toBeInstanceOf(FormData);
+    expect((verify![1]!.body as FormData).get("audio")).toBeTruthy();
+    expect(screen.getByText(/Verification received/)).toBeTruthy();
   });
 
   it("reports a failing status request instead of waiting forever", async () => {

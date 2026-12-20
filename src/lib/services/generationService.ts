@@ -156,7 +156,28 @@ export async function dispatchMinimaxViaPoYo(ctx: GenerationContext): Promise<Ne
 // ---------------------------------------------------------------------------
 
 export async function dispatchPoYo(ctx: GenerationContext): Promise<NextResponse> {
-  const { userId, startTime, provider, providerModel, prompt, originalPrompt, dnaPromptHint, lyrics, instrumental, resolvedTitle, resolvedArtistName, resolvedWriterName, normalizedPoYoModel, vocalGender, weirdness, styleInfluence, poyoVariety } = ctx;
+  const { userId, startTime, provider, providerModel, prompt, originalPrompt, dnaPromptHint, lyrics, instrumental, resolvedTitle, resolvedArtistName, resolvedWriterName, normalizedPoYoModel, vocalGender, weirdness, styleInfluence, poyoVariety, personaId } = ctx;
+
+  let verifiedPersonaId: string | undefined;
+  let verifiedVoiceId: string | null = null;
+  let verifiedVoiceName: string | null = null;
+  if (personaId) {
+    const [ownedVoice] = await db
+      .select({ id: clonedVoices.id, name: clonedVoices.name })
+      .from(clonedVoices)
+      .where(
+        and(
+          eq(clonedVoices.userId, userId),
+          eq(clonedVoices.personaId, personaId),
+          eq(clonedVoices.status, "completed"),
+          eq(clonedVoices.provider, "poyo")
+        )
+      );
+    if (!ownedVoice) throw new Error("Cloned voice not found or not ready yet");
+    verifiedPersonaId = personaId;
+    verifiedVoiceId = ownedVoice.id;
+    verifiedVoiceName = ownedVoice.name?.trim() || null;
+  }
 
   const [track1, track2] = await Promise.all([
     insertPendingTrack({ userId, provider, providerModel, prompt: originalPrompt, dnaPromptHint, lyrics: lyrics || null, instrumental, title: resolvedTitle, artistName: resolvedArtistName, writerName: resolvedWriterName, vocalGender: normalizeVocalGender(vocalGender) }),
@@ -169,15 +190,26 @@ export async function dispatchPoYo(ctx: GenerationContext): Promise<NextResponse
   ]);
 
   try {
-    const genResult = await generatePoYo({ prompt, lyrics, instrumental, model: normalizedPoYoModel, title: resolvedTitle || undefined, gender: vocalGender && vocalGender !== "auto" ? vocalGender : undefined, weirdness: typeof weirdness === "number" ? Math.round(weirdness) / 100 : undefined, styleInfluence: typeof styleInfluence === "number" ? Math.round(styleInfluence) / 100 : undefined, variety: poyoVariety });
+    const genResult = await generatePoYo({ prompt, lyrics, instrumental, model: normalizedPoYoModel, title: resolvedTitle || undefined, gender: vocalGender && vocalGender !== "auto" ? vocalGender : undefined, weirdness: typeof weirdness === "number" ? Math.round(weirdness) / 100 : undefined, styleInfluence: typeof styleInfluence === "number" ? Math.round(styleInfluence) / 100 : undefined, variety: poyoVariety, personaId: verifiedPersonaId });
     const [baseJobId] = genResult.jobIds;
     if (!baseJobId) throw { message: "PoYo returned no task ID", statusCode: 500 };
     const secondJobId = genResult.jobIds[1] ?? `${baseJobId}:v2`;
 
-    const [u1, u2] = await Promise.all([
+    const [u1Base, u2Base] = await Promise.all([
       markTrackGenerating(reserved1.id!, baseJobId),
       markTrackGenerating(reserved2.id!, secondJobId),
     ]);
+    const voiceFields = {
+      ownVoice: instrumental ? null : Boolean(verifiedPersonaId),
+      voiceId: instrumental ? null : verifiedVoiceId,
+      voiceName: instrumental ? null : verifiedVoiceName,
+    };
+    const [u1, u2] = verifiedPersonaId
+      ? await Promise.all([
+          db.update(tracks).set(voiceFields).where(eq(tracks.id, u1Base.id!)).returning().then((rows) => rows[0]),
+          db.update(tracks).set(voiceFields).where(eq(tracks.id, u2Base.id!)).returning().then((rows) => rows[0]),
+        ])
+      : [u1Base, u2Base];
 
     spawnCoverArtBatchAsync([u1, u2].map((t) => ({ id: t.id!, userId: t.userId, prompt: t.prompt, instrumental: t.instrumental })), resolvedTitle, "poyo");
 
@@ -466,7 +498,7 @@ export async function dispatchApimart(ctx: GenerationContext, track: any): Promi
   let verifiedVoiceId: string | null = null;
   let verifiedVoiceName: string | null = null;
   if (personaId) {
-    const [ownedVoice] = await db.select({ id: clonedVoices.id, name: clonedVoices.name }).from(clonedVoices).where(and(eq(clonedVoices.userId, userId), eq(clonedVoices.personaId, personaId), eq(clonedVoices.status, "completed")));
+    const [ownedVoice] = await db.select({ id: clonedVoices.id, name: clonedVoices.name }).from(clonedVoices).where(and(eq(clonedVoices.userId, userId), eq(clonedVoices.personaId, personaId), eq(clonedVoices.status, "completed"), eq(clonedVoices.provider, "apimart")));
     if (!ownedVoice) throw new Error("Cloned voice not found or not ready yet");
     verifiedPersonaId = personaId;
     verifiedVoiceId = ownedVoice.id;

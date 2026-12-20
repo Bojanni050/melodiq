@@ -6,10 +6,14 @@ import { useT } from "@/hooks/useT";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { notifyVoicesChanged, VOICES_CHANGED_EVENT } from "@/lib/voice-sync";
 import NameVoiceDialog from "./NameVoiceDialog";
+import VoiceVerificationPanel from "./VoiceVerificationPanel";
 
 interface ClonedVoice {
   id: string;
   status: "pending" | "completed" | "failed";
+  provider?: string | null;
+  poyoStage?: string | null;
+  verifyPhrase?: string | null;
   personaId: string | null;
   /** Label the user gave it, e.g. when cloning a track from its action menu. */
   name: string | null;
@@ -57,6 +61,7 @@ export default function VoiceCloneToggle({
   const [error, setError] = useState<string | null>(null);
   const [nameTarget, setNameTarget] = useState<ClonedVoice | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ClonedVoice | null>(null);
+  const [verifyVoiceId, setVerifyVoiceId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchVoices = useCallback(async () => {
@@ -331,12 +336,19 @@ export default function VoiceCloneToggle({
     voice.name ||
     `${t("studio.unnamedVoiceOption")} · ${new Date(voice.createdAt).toLocaleDateString()}`;
 
-  const voiceStatusText = (voice: ClonedVoice) =>
-    voice.status === "completed"
-      ? t("studio.voiceReadyToUse")
-      : voice.status === "pending"
-        ? t("studio.voiceCloningInProgress")
-        : voice.error || t("studio.cloningFailed");
+  const voiceStatusText = (voice: ClonedVoice) => {
+    if (voice.status === "completed") return t("studio.voiceReadyToUse");
+    if (voice.status === "failed") return voice.error || t("studio.cloningFailed");
+    if (voice.poyoStage === "awaiting_verify") return t("studio.voiceVerifyNeeded");
+    if (voice.poyoStage === "validate") return t("studio.voicePreparingPhrase");
+    if (voice.poyoStage === "generate") return t("studio.voiceCreating");
+    if (voice.poyoStage === "check") return t("studio.voiceChecking");
+    return t("studio.voiceCloningInProgress");
+  };
+
+  const verifyTarget = verifyVoiceId
+    ? voices.find((voice) => voice.id === verifyVoiceId) ?? null
+    : null;
 
   const rowClass = (active: boolean) =>
     `flex w-full items-center gap-2 border px-2.5 py-2 transition-colors ${
@@ -456,12 +468,25 @@ export default function VoiceCloneToggle({
                       {voiceLabel(voice)}
                     </span>
                     <span className="block truncate text-[10px] text-ink-dim">
-                      {voice.isOwnVoice
-                        ? `${t("studio.voiceOwnVoiceBadge")} · ${voiceStatusText(voice)}`
-                        : voiceStatusText(voice)}
+                      {[voice.isOwnVoice ? t("studio.voiceOwnVoiceBadge") : null, voice.provider === "poyo" ? "PoYo" : voice.provider === "apimart" ? "APIMart" : null, voiceStatusText(voice)]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   </span>
                 </button>
+
+                {voice.status === "pending" &&
+                  voice.provider === "poyo" &&
+                  voice.poyoStage === "awaiting_verify" &&
+                  voice.verifyPhrase && (
+                    <button
+                      type="button"
+                      onClick={() => setVerifyVoiceId(voice.id)}
+                      className="shrink-0 rounded-full bg-amber-400/15 px-2 py-1 text-[10px] font-medium text-amber-200 transition-colors hover:bg-amber-400/25"
+                    >
+                      {t("studio.voiceVerifyButton")}
+                    </button>
+                  )}
 
                 <button
                   type="button"
@@ -561,6 +586,48 @@ export default function VoiceCloneToggle({
           )
         }
       />
+
+      {verifyTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+            onClick={() => setVerifyVoiceId(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("studio.voiceVerifyTitle")}
+            className="relative w-full max-w-[420px] border border-line bg-surface p-6 shadow-[0_24px_80px_rgba(0,0,0,0.6)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-semibold text-ink">{t("studio.voiceVerifyTitle")}</h3>
+            <p className="mt-2 text-sm text-ink-muted">
+              {t("studio.voiceVerifyIntro", { name: voiceLabel(verifyTarget) })}
+            </p>
+            <VoiceVerificationPanel
+              voiceId={verifyTarget.id}
+              phrase={verifyTarget.verifyPhrase ?? null}
+              onSubmitted={(updated: ClonedVoice) => {
+                setVoices((prev) => prev.map((v) => (v.id === updated.id ? { ...v, ...updated } : v)));
+                setVerifyVoiceId(null);
+                notifyVoicesChanged();
+              }}
+              onRegenerated={(updated: ClonedVoice) => {
+                setVoices((prev) => prev.map((v) => (v.id === updated.id ? { ...v, ...updated } : v)));
+              }}
+            />
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setVerifyVoiceId(null)}
+                className="h-10 rounded-full bg-white/8 px-4 text-sm font-medium text-ink-muted transition-colors hover:bg-white/14"
+              >
+                {t("studio.voiceVerifyClose")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {deleteTarget && (
         <ConfirmModal
