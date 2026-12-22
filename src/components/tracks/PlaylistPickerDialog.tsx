@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { usePlaylistStore } from "@/lib/store";
 import { useSelectionStore } from "@/lib/store";
+import { sortPickerItems, type PickerSortOrder } from "@/lib/picker-sort";
+import PickerSortControl from "./PickerSortControl";
 import type { TrackItem } from "./types";
 
 interface PlaylistPickerDialogProps {
@@ -35,6 +37,7 @@ export default function PlaylistPickerDialog({
   const selectablePlaylists = allPlaylists.filter((p) => !p.isSystem);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortOrder, setSortOrder] = useState<PickerSortOrder>("az");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Fresh search every time the picker opens; focus it so typing filters
@@ -49,9 +52,13 @@ export default function PlaylistPickerDialog({
   if (!isOpen) return null;
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const visiblePlaylists = normalizedQuery
+  const matchingPlaylists = normalizedQuery
     ? selectablePlaylists.filter((p) => p.name.toLowerCase().includes(normalizedQuery))
     : selectablePlaylists;
+  const visiblePlaylists = sortPickerItems(matchingPlaylists, sortOrder, {
+    name: (p) => p.name,
+    createdAt: (p) => p.createdAt,
+  });
 
   function handleSearchKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Escape") {
@@ -178,6 +185,9 @@ export default function PlaylistPickerDialog({
               </svg>
             </button>
           )}
+          <div className="mt-2 flex justify-end">
+            <PickerSortControl value={sortOrder} onChange={setSortOrder} />
+          </div>
         </div>
 
         {/* Playlist list */}

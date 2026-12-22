@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { useReleaseStore, useSelectionStore } from "@/lib/store";
 import { useT } from "@/hooks/useT";
+import { sortPickerItems, type PickerSortOrder } from "@/lib/picker-sort";
+import PickerSortControl from "./PickerSortControl";
 import type { TrackItem } from "./types";
 
 const RELEASE_TYPES: { value: string; label: string }[] = [
@@ -32,6 +34,7 @@ export default function ReleasePickerDialog({
   const createRelease = useReleaseStore((state) => state.createRelease);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
+  const [sortOrder, setSortOrder] = useState<PickerSortOrder>("newest");
   const [showCreate, setShowCreate] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newType, setNewType] = useState("single");
@@ -50,12 +53,17 @@ export default function ReleasePickerDialog({
 
   const filteredReleases = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return releases;
-    return releases.filter((release) => {
-      const haystack = `${release.title} ${release.artistName ?? ""}`.toLowerCase();
-      return haystack.includes(q);
+    const matching = q
+      ? releases.filter((release) => {
+          const haystack = `${release.title} ${release.artistName ?? ""}`.toLowerCase();
+          return haystack.includes(q);
+        })
+      : releases;
+    return sortPickerItems(matching, sortOrder, {
+      name: (release) => release.title,
+      createdAt: (release) => release.createdAt,
     });
-  }, [releases, query]);
+  }, [releases, query, sortOrder]);
 
   if (!isOpen) return null;
 
@@ -198,11 +206,16 @@ export default function ReleasePickerDialog({
                   </button>
                 )}
               </div>
-              {targetIds.length > 1 && (
-                <p className="mt-2 px-1 text-xs text-ink-dim">
-                  {t("releases.addingTracksHint", { count: targetIds.length })}
-                </p>
-              )}
+              <div className="mt-2 flex items-center justify-between gap-2 px-1">
+                {targetIds.length > 1 ? (
+                  <p className="text-xs text-ink-dim">
+                    {t("releases.addingTracksHint", { count: targetIds.length })}
+                  </p>
+                ) : (
+                  <span />
+                )}
+                <PickerSortControl value={sortOrder} onChange={setSortOrder} />
+              </div>
             </div>
 
             <div className="max-h-[380px] overflow-y-auto px-3 pb-2">

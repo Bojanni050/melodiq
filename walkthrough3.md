@@ -784,3 +784,9 @@ pm run build groen; validated.
 - Findings: de donkere overlay over de blurred cover in de linker Sidebar begon op 30% (40% QHD, 50% collapsed) van de breedte.
 - Conclusions: met `calc(<percentage> + 20px)` als eerste stop begint de fade naar #080807 20px verder naar rechts, in alle drie de sidebar-standen; percentages blijven zo meeschalen met de sidebarbreedte.
 - Actions: `src/components/Sidebar.tsx` (gradient stops aangepast); `npm run build` groen; validated.
+
+## 2026-12-22 di (Sorteeropties in playlist- en release-pickers)
+
+- Findings: PlaylistPickerDialog en ReleasePickerDialog toonden items in de volgorde van de store; geen keuze voor alfabetisch of op datum.
+- Conclusions: gedeelde sorteerhelper (`sortPickerItems`) + `PickerSortControl` met vier opties (A–Z, Z–A, Oldest first, Newest first). Standaard playlistpicker A–Z, releasepicker Newest first (op `createdAt`); zoekfilter en selectie blijven ongewijzigd.
+- Actions: nieuw `src/lib/picker-sort.ts`, `src/components/tracks/PickerSortControl.tsx`; `PlaylistPickerDialog.tsx` en `ReleasePickerDialog.tsx` gewired; test `src/lib/__tests__/picker-sort.test.ts`. `npx tsc --noEmit`, gerichte vitest (5 passed) en `npm run build` groen; validated.
