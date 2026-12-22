@@ -320,10 +320,10 @@ export default function Sidebar({ credits }: SidebarProps) {
           className="absolute inset-0 pointer-events-none"
           style={{
             background: isQHD
-              ? "linear-gradient(to right, transparent 40%, #080807 100%)"
+              ? "linear-gradient(to right, transparent calc(40% + 20px), #080807 100%)"
               : collapsed
-                ? "linear-gradient(to right, transparent 50%, #080807 100%)"
-                : "linear-gradient(to right, transparent 30%, #080807 100%)",
+                ? "linear-gradient(to right, transparent calc(50% + 20px), #080807 100%)"
+                : "linear-gradient(to right, transparent calc(30% + 20px), #080807 100%)",
           }}
         />
         {/* Logo */}

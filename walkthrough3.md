@@ -778,3 +778,9 @@ pm run build groen; validated.
 - Findings: er was geen actie om bestaande songtekst opnieuw uit de audio te transcriberen; het Track DNA-model (`trackdna` purpose) is het geconfigureerde model met audio-input en `callLLMWithAudio` bestond al.
 - Conclusions: transcriptie als aparte serverfunctie + POST-route, met `overwrite: true`-eis wanneer er al lyrics zijn (409 anders), zodat de UI eerst om bevestiging vraagt en de server nooit stil overschrijft. Bij opslaan worden `lyrics` vervangen en `lyricsTimestamps` gewist omdat oude timings niet meer kloppen. Menu-actie in de Lyrics-sectie van TrackActionMenu, gewired in TrackCard én TrackOptionsMenu (Smart Archive); na succes SWR-mutate + `tracks-changed` + `melodiq:track-updated`. Instrumentale tracks zien de optie niet en de route weigert ze.
 - Actions: nieuw `src/lib/lyrics-transcription.ts` (`transcribeLyricsFromAudio`, `parseTranscriptionResponse`) en `src/app/api/tracks/[id]/transcribe-lyrics/route.ts`; `src/components/tracks/useTrackCardActions.ts` (state/toast/handler), nieuw `TranscribeLyricsConfirmDialog.tsx`, knoppen in `TrackActionMenu.tsx`, wiring in `TrackCard.tsx` en `TrackOptionsMenu.tsx`; hint in `AiRoutingSection.tsx` bijgewerkt; tests in `src/lib/__tests__/lyrics-transcription.test.ts` + `TrackActionMenu.tcl.test.tsx`. `npx tsc --noEmit`, `npm test` (715 passed, 1 expected fail) en `npm run build` groen; validated.
+
+## 2026-12-22 di (Sidebar-fade 20px later)
+
+- Findings: de donkere overlay over de blurred cover in de linker Sidebar begon op 30% (40% QHD, 50% collapsed) van de breedte.
+- Conclusions: met `calc(<percentage> + 20px)` als eerste stop begint de fade naar #080807 20px verder naar rechts, in alle drie de sidebar-standen; percentages blijven zo meeschalen met de sidebarbreedte.
+- Actions: `src/components/Sidebar.tsx` (gradient stops aangepast); `npm run build` groen; validated.
