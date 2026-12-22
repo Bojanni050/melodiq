@@ -118,7 +118,7 @@ const TrackListHeader = memo(function TrackListHeader({
               ? "border-accent/40 bg-accent/15 text-accent"
               : "border-line bg-white/5 text-ink-dim hover:text-ink-muted"
           }`}
-          title={searchLyrics ? "Also searching lyrics — click to search titles only" : "Also search lyrics text"}
+          title={searchLyrics ? "Also searching lyrics — click to search tracks only" : "Also search lyrics text"}
           aria-pressed={searchLyrics}
         >
           Lyrics

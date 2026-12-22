@@ -218,6 +218,36 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
     .map((p) => p.trim())
     .filter(Boolean);
 
+  // Queue/auto-advance context for this artist's track list, in display order.
+  // Shared by the row click and the details-panel play button so both fill the
+  // queue with the remaining artist tracks (matching the discover release page).
+  function buildPlayContext() {
+    return detailTracks.map((track) => ({
+      id: track.id,
+      title: track.title ?? "",
+      provider: track.provider,
+      providerModel: track.providerModel,
+      prompt: track.prompt,
+      status: track.status,
+      audioUrl: track.audioUrl,
+      audioUrlHd: track.audioUrlHd,
+      format: track.format,
+      formatHd: track.formatHd,
+      s3Key: null,
+      s3KeyHd: track.s3KeyHd,
+      duration: track.duration,
+      lyrics: track.lyrics,
+      lyricsTimestamps: track.lyricsTimestamps,
+      createdAt: track.createdAt,
+      error: track.error,
+      coverUrl: track.coverUrl ?? null,
+      s3KeyCover: track.s3KeyCover ?? null,
+      rating: track.rating ?? null,
+      artistName: track.artistName ?? null,
+      publicSource: true,
+    }));
+  }
+
   function handleTrackClick(track: PublicArtistTrack) {
     const detail =
       detailTracks.find((t) => t.id === track.id) ?? mapArtistTrackToDetail(track, artist?.name ?? null);
@@ -227,6 +257,15 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
       setGlobalIsPlaying(!globalIsPlaying);
       return;
     }
+
+    const player = usePlayerStore.getState();
+    const playContext = buildPlayContext();
+    player.setPlayContext(playContext);
+    if (player.autoPlayNext) {
+      const index = playContext.findIndex((t) => t.id === track.id);
+      if (index >= 0) player.setQueue(playContext.slice(index + 1));
+    }
+
     playTrackFromGesture({
       id: track.id,
       title: track.title,
@@ -259,30 +298,7 @@ export default function ArtistPublicPage({ artist, tracks, loading, notFound }: 
     if (!selectedTrack) return;
 
     const player = usePlayerStore.getState();
-    const playContext = detailTracks.map((track) => ({
-      id: track.id,
-      title: track.title ?? "",
-      provider: track.provider,
-      providerModel: track.providerModel,
-      prompt: track.prompt,
-      status: track.status,
-      audioUrl: track.audioUrl,
-      audioUrlHd: track.audioUrlHd,
-      format: track.format,
-      formatHd: track.formatHd,
-      s3Key: null,
-      s3KeyHd: track.s3KeyHd,
-      duration: track.duration,
-      lyrics: track.lyrics,
-      lyricsTimestamps: track.lyricsTimestamps,
-      createdAt: track.createdAt,
-      error: track.error,
-      coverUrl: track.coverUrl ?? null,
-      s3KeyCover: track.s3KeyCover ?? null,
-      rating: track.rating ?? null,
-      artistName: track.artistName ?? null,
-      publicSource: true,
-    }));
+    const playContext = buildPlayContext();
 
     player.setPlayContext(playContext);
 

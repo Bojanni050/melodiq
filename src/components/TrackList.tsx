@@ -308,7 +308,9 @@ export default memo(function TrackList({
     for (const track of orderedTracks) {
       haystacks.set(
         track.id,
-        [track.title ?? "", track.prompt, track.provider, track.providerModel].join("\n").toLowerCase()
+        [track.title ?? "", track.artistName ?? "", track.prompt, track.provider, track.providerModel]
+          .join("\n")
+          .toLowerCase()
       );
     }
     return haystacks;
