@@ -9,6 +9,7 @@ import AlreadyInPlaylistDialog from "./AlreadyInPlaylistDialog";
 import CreatePlaylistDialog from "./CreatePlaylistDialog";
 import CreateVoiceFromTrackDialog from "./CreateVoiceFromTrackDialog";
 import CoverTrackDialog from "./CoverTrackDialog";
+import TranscribeLyricsConfirmDialog from "./TranscribeLyricsConfirmDialog";
 import { canCloneVoiceFromTrack } from "@/lib/voice-clone-capability";
 import { canCoverTrack } from "@/lib/cover-capability";
 import DuplicatePlaylistDialog from "./DuplicatePlaylistDialog";
@@ -165,15 +166,24 @@ export default function TrackOptionsMenu({
 
   /** Hidden listener: the cover is regenerated on the server and announced with
    *  a window event, so a page showing its own copy of the track has to be told
-   *  to re-fetch. Renders nothing. */
+   *  to re-fetch. The same goes for a track whose lyrics were transcribed or
+   *  title regenerated. Renders nothing. */
   function CoverRefreshSignal({ onChange }: { onChange: () => void }) {
     useEffect(() => {
       function handleCover(event: Event) {
         const trackIds = (event as CustomEvent<{ trackIds?: string[] }>).detail?.trackIds;
         if (Array.isArray(trackIds) && trackIds.includes(track.id)) onChange();
       }
+      function handleTrackUpdated(event: Event) {
+        const trackId = (event as CustomEvent<{ trackId?: string }>).detail?.trackId;
+        if (trackId === track.id) onChange();
+      }
       window.addEventListener("melodiq:cover-regenerated", handleCover);
-      return () => window.removeEventListener("melodiq:cover-regenerated", handleCover);
+      window.addEventListener("melodiq:track-updated", handleTrackUpdated);
+      return () => {
+        window.removeEventListener("melodiq:cover-regenerated", handleCover);
+        window.removeEventListener("melodiq:track-updated", handleTrackUpdated);
+      };
     }, [track.id, onChange]);
     return null;
   }
@@ -207,6 +217,12 @@ export default function TrackOptionsMenu({
           onStarted={onChanged}
         />
       )}
+
+      <TranscribeLyricsConfirmDialog
+        isOpen={actions.showConfirmTranscribeLyrics}
+        onCancel={actions.cancelTranscribeLyrics}
+        onConfirm={actions.confirmTranscribeLyrics}
+      />
 
       <MoveToWorkspaceDialog
         isOpen={actions.workspaceMenuOpen}
@@ -283,6 +299,12 @@ export default function TrackOptionsMenu({
         isRegeneratingCover={actions.isRegeneratingCover}
         onRegenerateTitle={actions.handleRegenerateTitle}
         isRegeneratingTitle={actions.isRegeneratingTitle}
+        onTranscribeLyricsClick={
+          track.status === "done" && !track.instrumental
+            ? actions.handleTranscribeLyricsClick
+            : undefined
+        }
+        transcribingLyrics={actions.transcribingLyrics}
         onMoveToWorkspaceClick={() => actions.setWorkspaceMenuOpen(true)}
         onAddToQueue={onAddToQueue}
         onReusePrompt={onReusePrompt}

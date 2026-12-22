@@ -295,8 +295,9 @@ export default function AiRoutingSection({
             </select>
             <p className="text-xs text-ink-dim mt-1">
               Used by the automatic Track DNA analysis (atmosphere tags and lyrics quality score) that runs once
-              per finished track. Kept separate from Lyrics since it needs reliable JSON output rather than
-              creative writing.
+              per finished track, and by Transcribe Lyrics from Audio — that call sends the track audio to this
+              provider/model, so it needs an audio-input-capable model. Kept separate from Lyrics since it needs
+              reliable JSON output rather than creative writing.
             </p>
           </div>
           <div>

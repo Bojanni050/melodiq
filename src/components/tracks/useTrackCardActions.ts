@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSWRConfig } from "swr";
 import { usePlaylistStore, useReleaseStore, useWorkspaceStore, useSelectionStore } from "@/lib/store";
 import { useShallow } from "zustand/react/shallow";
 import type { PlaylistOption, TrackItem } from "./types";
@@ -43,8 +44,11 @@ export function useTrackCardActions({
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
+  const { mutate } = useSWRConfig();
   const [isRegeneratingCover, setIsRegeneratingCover] = useState(false);
   const [isRegeneratingTitle, setIsRegeneratingTitle] = useState(false);
+  const [transcribingLyrics, setTranscribingLyrics] = useState(false);
+  const [showConfirmTranscribeLyrics, setShowConfirmTranscribeLyrics] = useState(false);
   const [coverOverrideUrl, setCoverOverrideUrl] = useState<string | null>(null);
   const [currentRating, setCurrentRating] = useState<string | null>(track.rating ?? null);
   const [ratingLoading, setRatingLoading] = useState(false);
@@ -221,6 +225,78 @@ export function useTrackCardActions({
     } finally {
       setIsRegeneratingTitle(false);
     }
+  }
+
+  // Transcribe lyrics from the rendered audio with the Track DNA LLM model.
+  // Existing lyrics are never overwritten without an explicit confirmation
+  // (and the server enforces the same rule with a 409).
+  function handleTranscribeLyricsClick() {
+    if (transcribingLyrics) return;
+    if (track.lyrics?.trim()) {
+      setShowConfirmTranscribeLyrics(true);
+      return;
+    }
+    void runTranscribeLyrics(false);
+  }
+
+  async function runTranscribeLyrics(overwrite: boolean) {
+    if (transcribingLyrics) return;
+    setTranscribingLyrics(true);
+    showToast({
+      tone: "info",
+      title: "Songtekst transcriberen…",
+      message: "De audio wordt door het Track DNA-model gehaald. Dit kan even duren.",
+    });
+    try {
+      const res = await fetch(`/api/tracks/${track.id}/transcribe-lyrics`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ overwrite }),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.status === 409 && body?.code === "LYRICS_EXIST") {
+        // The track gained lyrics since the menu rendered — ask first.
+        setShowConfirmTranscribeLyrics(true);
+        return;
+      }
+      if (!res.ok) {
+        showToast({
+          tone: "error",
+          title: "Transcriptie mislukt",
+          message: body?.error ?? `HTTP ${res.status}`,
+        });
+        return;
+      }
+      showToast({
+        tone: "success",
+        title: "Songtekst bijgewerkt",
+        message: "De lyrics zijn uit de audio getranscribeerd.",
+      });
+      void mutate(
+        (key: unknown) => typeof key === "string" && key.startsWith("/api/tracks"),
+        undefined,
+        { revalidate: true }
+      );
+      window.dispatchEvent(new CustomEvent("tracks-changed"));
+      window.dispatchEvent(new CustomEvent("melodiq:track-updated", { detail: { trackId: track.id } }));
+    } catch (error) {
+      showToast({
+        tone: "error",
+        title: "Transcriptie mislukt",
+        message: error instanceof Error ? error.message : "Netwerkfout — probeer het opnieuw.",
+      });
+    } finally {
+      setTranscribingLyrics(false);
+    }
+  }
+
+  function confirmTranscribeLyrics() {
+    setShowConfirmTranscribeLyrics(false);
+    void runTranscribeLyrics(true);
+  }
+
+  function cancelTranscribeLyrics() {
+    setShowConfirmTranscribeLyrics(false);
   }
 
   async function handleRating(newRating: "up") {
@@ -538,6 +614,8 @@ export function useTrackCardActions({
     currentVotedAt, voteLoading,
     isRegeneratingCover,
     isRegeneratingTitle,
+    transcribingLyrics,
+    showConfirmTranscribeLyrics,
     showCreatePlaylistDialog, setShowCreatePlaylistDialog,
     showPlaylistPickerDialog, setShowPlaylistPickerDialog,
     showDuplicatePlaylistDialog, setShowDuplicatePlaylistDialog,
@@ -554,6 +632,9 @@ export function useTrackCardActions({
     executeDelete, handleDelete, handleHide,
     handleRegenerateCover,
     handleRegenerateTitle,
+    handleTranscribeLyricsClick,
+    confirmTranscribeLyrics,
+    cancelTranscribeLyrics,
     handleUploadWavFile,
     handleReplaceAudioFile,
     handleRating,

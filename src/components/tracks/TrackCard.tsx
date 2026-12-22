@@ -33,6 +33,7 @@ import TrackRating from "./TrackRating";
 import TrackActionMenu from "./TrackActionMenu";
 import CreateVoiceFromTrackDialog from "./CreateVoiceFromTrackDialog";
 import CoverTrackDialog from "./CoverTrackDialog";
+import TranscribeLyricsConfirmDialog from "./TranscribeLyricsConfirmDialog";
 import { canCloneVoiceFromTrack } from "@/lib/voice-clone-capability";
 import { canCoverTrack } from "@/lib/cover-capability";
 import TrackDnaPanel from "./TrackDnaPanel";
@@ -851,6 +852,12 @@ const TrackCard = memo(function TrackCard({
         />
       )}
 
+      <TranscribeLyricsConfirmDialog
+        isOpen={actions.showConfirmTranscribeLyrics}
+        onCancel={actions.cancelTranscribeLyrics}
+        onConfirm={actions.confirmTranscribeLyrics}
+      />
+
       {confirmRegenerateTcl && (
         <ConfirmDialog
           message="Regenerate time-coded lyrics for this track? The existing timings will be replaced and any edits you made to them will be lost."
@@ -1565,6 +1572,12 @@ const TrackCard = memo(function TrackCard({
               isPublished={localReleaseStatus === "published"}
               onTogglePublish={track.status === "done" ? handleTogglePublish : undefined}
               togglingPublish={togglingPublish}
+              onTranscribeLyricsClick={
+                track.status === "done" && !track.instrumental
+                  ? actions.handleTranscribeLyricsClick
+                  : undefined
+              }
+              transcribingLyrics={actions.transcribingLyrics}
               onGenerateTclClick={canGenerateTcl ? handleGenerateTclClick : undefined}
               onOpenTclEditorClick={
                 hasTclDocument ? () => router.push(`/timecoded-editor/${track.id}`) : undefined

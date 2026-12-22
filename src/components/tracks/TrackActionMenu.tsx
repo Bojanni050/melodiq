@@ -71,6 +71,10 @@ interface TrackActionMenuProps {
   onOpenTclEditorClick?: () => void;
   onRegenerateTclClick?: () => void;
   generatingTcl?: boolean;
+  /** Transcribes lyrics from the track audio (Track DNA audio model); asks
+   *  for confirmation first when lyrics already exist. */
+  onTranscribeLyricsClick?: () => void;
+  transcribingLyrics?: boolean;
   /** Clones the voice out of this track via APIMart; absent when the track has
    *  no vocals or no finished audio. */
   onCreateVoiceFromTrack?: () => void;
@@ -172,6 +176,8 @@ export default function TrackActionMenu({
   onOpenTclEditorClick,
   onRegenerateTclClick,
   generatingTcl,
+  onTranscribeLyricsClick,
+  transcribingLyrics,
   isListener,
   onGoToArtist,
 }: TrackActionMenuProps) {
@@ -416,12 +422,25 @@ export default function TrackActionMenu({
               )}
             </MenuSection>
           )}
-          {(onGenerateTclClick || onOpenTclEditorClick || onRegenerateTclClick) && (
+          {(onGenerateTclClick || onOpenTclEditorClick || onRegenerateTclClick || onTranscribeLyricsClick) && (
             <MenuSection
               label="Lyrics"
               open={openSection === "lyrics"}
               onToggle={() => toggleSection("lyrics")}
             >
+              {onTranscribeLyricsClick && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTranscribeLyricsClick();
+                    setMenuOpen(false);
+                  }}
+                  disabled={transcribingLyrics}
+                  className="w-full text-left px-2.5 py-1.5 rounded text-sm text-ink-muted hover:bg-white/5 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {transcribingLyrics ? "Transcribing Lyrics..." : "Transcribe Lyrics from Audio"}
+                </button>
+              )}
               {onOpenTclEditorClick && (
                 <button
                   onClick={(e) => {

@@ -66,6 +66,27 @@ describe("TrackActionMenu — time-coded lyrics entries", () => {
     expect(screen.queryByText("Generate Time-Coded Lyrics")).toBeNull();
   });
 
+  it("offers Transcribe Lyrics from Audio in the Lyrics section and invokes its handler", async () => {
+    const user = userEvent.setup();
+    const onTranscribeLyricsClick = vi.fn();
+    renderMenu({ onTranscribeLyricsClick });
+    await openMenu(user);
+    await openSection(user, "Lyrics");
+
+    await user.click(screen.getByText("Transcribe Lyrics from Audio"));
+    expect(onTranscribeLyricsClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Transcribe Lyrics from Audio while a transcription is running", async () => {
+    const user = userEvent.setup();
+    renderMenu({ onTranscribeLyricsClick: vi.fn(), transcribingLyrics: true });
+    await openMenu(user);
+    await openSection(user, "Lyrics");
+
+    const button = screen.getByText("Transcribing Lyrics...");
+    expect(button.closest("button")?.disabled).toBe(true);
+  });
+
   it("shows no Lyrics section at all when none of the handlers are supplied", async () => {
     const user = userEvent.setup();
     renderMenu({});
