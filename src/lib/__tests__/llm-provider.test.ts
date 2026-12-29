@@ -31,7 +31,7 @@ vi.mock("@/lib/settings", () => ({
 // insert are covered by logger-usage.test.ts.
 vi.mock("@/lib/logger", () => ({ logLlmCall: logLlmCallMock }));
 
-import { callLLM, retryDelayMs } from "../providers/llm";
+import { callLLM, generateLyrics, retryDelayMs } from "../providers/llm";
 
 beforeEach(() => {
   logLlmCallMock.mockReset();
@@ -438,5 +438,27 @@ describe("retryDelayMs", () => {
 
   it("falls back to the exponential path when the header is nonsense", () => {
     expect(retryDelayMs({ response: { status: 429, headers: { "retry-after": "soon" } } }, 1)).toBe(800);
+  });
+});
+
+describe("generateLyrics craft prompt", () => {
+  beforeEach(() => {
+    postMock.mockReset();
+    settingsState.values = { LYRICS_LLM_PROVIDER: "openrouter", OPENROUTER_API_KEY: "or-key" };
+    postMock.mockResolvedValue(okResponse({}));
+  });
+
+  it("uses the shared craft rules once and skips instrumentals", async () => {
+    const lyrics = await generateLyrics("een treinreis in de regen", "Dutch", false);
+
+    expect(lyrics).toBe("hi");
+    const systemPrompt = postMock.mock.calls[0][1].messages[0].content as string;
+    expect(systemPrompt).toContain("Move the thought forward instead of circling it");
+    expect(systemPrompt).toContain("Avoid these overused, tell-tale AI-writing words and phrases");
+    expect(systemPrompt.split("Write with the sensibility of an experienced songwriter.").length - 1).toBe(1);
+
+    postMock.mockClear();
+    await expect(generateLyrics("ambient", "English", true)).resolves.toBe("");
+    expect(postMock).not.toHaveBeenCalled();
   });
 });

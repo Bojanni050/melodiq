@@ -3,6 +3,7 @@ export const runtime = "nodejs";
 import { NextRequest, NextResponse } from "next/server";
 import { callLLM } from "@/lib/providers/llm";
 import { requireAuth } from "@/lib/require-auth";
+import { buildLyricsGenerationCraftInstruction } from "@/lib/lyrics-craft-prompt";
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "AI provider failed";
@@ -89,7 +90,10 @@ Lyrics rules:
     - Return exactly the lyrics content with section tags, and nothing else.
     - Keep section tags in English.
 - Avoid overusing exaggerated emotional descriptors such as 'emotional', 'epic', 'powerful', or 'massive'. Favor controlled, nuanced direction instead.
-- Write with vivid imagery, emotional specificity, and poetic freedom. Avoid literal or generic phrasing. Prioritize natural, grammatically correct language unless the user specifies otherwise.`;
+- Prioritize natural, grammatically correct language unless the user specifies otherwise.
+
+Craft:
+${buildLyricsGenerationCraftInstruction()}`;
 
       const userPrompt = `${idea}
 
